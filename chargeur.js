@@ -16,7 +16,7 @@
 */
 (function () {
   var EXEC = "https://script.google.com/macros/s/AKfycbwW5GeOkiFxzGFXulOqIjNqGaZEMEk8QnHiHujMLhS59MN09ECAXTZITMmCuFcn3aLD/exec";
-  var PAGES = {"client":"pages/client.1e0e2d41d5.html","vendeur":"pages/vendeur.1e8681a4d7.html","admin":"pages/admin.cf9d05c3dc.html","paiement":"pages/paiement.bb3191c6ae.html","reception":"pages/reception.1b98f90886.html","colis":"pages/colis.c4c285d741.html","rupture":"pages/rupture.ea2f525c16.html","avis":"pages/avis.8f87553d4e.html","vendeur-autotest":"pages/vendeur-autotest.1e8681a4d7.html"};
+  var PAGES = {"client":"pages/client.77ca37df4e.html","vendeur":"pages/vendeur.1e8681a4d7.html","admin":"pages/admin.cf9d05c3dc.html","paiement":"pages/paiement.2e0fad1ebc.html","reception":"pages/reception.1b98f90886.html","colis":"pages/colis.c4c285d741.html","rupture":"pages/rupture.ea2f525c16.html","avis":"pages/avis.8f87553d4e.html","vendeur-autotest":"pages/vendeur-autotest.1e8681a4d7.html"};
   var RACINE = new URL(".", document.currentScript.src).href;
   var CACHE_GABARITS = "boutique-gdb-gabarits";
   var CLE_DONNEES = "boutique-gdb-donnees-";   // + nom de l'instantane
@@ -160,12 +160,20 @@
     if (attente) attente.remove();
   }
 
+  // Repli : adresse Apps Script directe (meme contenu, sans la coquille
+  // statique), pour un visiteur bloque si GitHub Pages ou l'API anonyme ne
+  // repondent pas. Garde les parametres de l'adresse (?mode=, ?ref=...).
+  function urlRepliDirecte() {
+    return EXEC + location.search;
+  }
+
   function echec(raison) {
     var attente = document.getElementById("chargeur");
     if (!attente) return;   // une copie est deja affichee : on la garde
     attente.innerHTML =
       "<p>La boutique n'a pas pu être chargée (" + String(raison).replace(/</g, "&lt;") + ").</p>" +
-      '<p><a href="' + location.href.replace(/"/g, "%22") + '">Réessayer</a></p>';
+      '<p><a href="' + location.href.replace(/"/g, "%22") + '">Réessayer</a>' +
+      ' · <a href="' + urlRepliDirecte().replace(/"/g, "%22") + '">Ouvrir la version de secours</a></p>';
   }
 
   // ----- Deroulement -----

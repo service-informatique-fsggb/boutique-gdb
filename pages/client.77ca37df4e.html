@@ -3314,7 +3314,17 @@
     border-radius: 0;
     position: sticky;
     top: 0;
-    z-index: 9999 !important;
+    /* CORRECTION (03/12/2026) : etait a 9999 !important, au-dessus du tiroir
+       panier (9500), des fenetres plein ecran fiche produit/panier/compte/
+       paiement (9600) ET du panneau filtres mobile (9000). Resultat sur
+       telephone : le bandeau catalogue restait visible EN PERMANENCE
+       au-dessus de ces vues "plein ecran", qui sont pourtant concues pour
+       remplacer entierement le bandeau (voir commentaire de .shop-full-window
+       plus bas) — d'ou la perte de place et l'impression de bandeau/fleche
+       de retour dedoubles que JB signalait. 500 suffit pour rester au-dessus
+       du contenu normal du catalogue (z-index 0 a 3 ici) tout en laissant
+       panier/fiches/compte/paiement/filtres passer par-dessus comme prevu. */
+    z-index: 500;
   }
 
   .shop-kicker {
@@ -4942,7 +4952,11 @@
     z-index: 9500;
     width: min(420px, 100%);
     padding: 18px;
-    padding-top: 110px;
+    /* CORRECTION (03/12/2026) : etait 110px, pour laisser depasser le bandeau
+       catalogue (alors z-index:9999) au-dessus du tiroir. Le bandeau est
+       maintenant sous le tiroir (voir correction de .shop-header) : ce
+       degagement n'etait plus que de l'espace vide en haut du panier. */
+    padding-top: 18px;
     box-sizing: border-box;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -4963,7 +4977,7 @@
     color: var(--shop-blue);
     background: var(--shop-white);
     overflow-y: auto;
-    padding-top: 110px;
+    padding-top: 18px;
   }
 
   .cart-drawer.is-open {
@@ -5761,7 +5775,7 @@
     .cart-drawer {
       width: 100%;
       max-width: 100%;
-      padding-top: 110px;
+      padding-top: 18px;
     }
 
     .shop-sidebar {
