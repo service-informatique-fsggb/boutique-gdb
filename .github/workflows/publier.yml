@@ -15,7 +15,7 @@ name: Publier la boutique
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   repository_dispatch:
     types: [donnees-modifiees]
   schedule:
