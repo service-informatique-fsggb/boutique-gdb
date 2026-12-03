@@ -3701,7 +3701,11 @@
     border: 2px solid var(--seller-soft);
     border-radius: 8px;
     font-family: inherit;
-    font-size: 14px;
+    /* 16px, pas 14px : en dessous, Safari iOS zoome la page entiere des
+       qu'on touche le champ (regle du navigateur, pas un choix de design) -
+       tres genant sur telephone pour un champ aussi repandu (recherche,
+       reapprovisionnement, variantes, annonces, depenses, import...). */
+    font-size: 16px;
   }
 
   .seller-form-grid input:focus,
@@ -12046,7 +12050,13 @@
       padding: 10px;
     }
 
-    .seller-toolbar > input[type="search"] {
+    /* .seller-orders-search (recherche des commandes) est un input[search]
+       enveloppe d'une icone/bouton d'effacement, pas un input direct : sans
+       ce deuxieme selecteur, cette regle (pensee pour le panneau Articles)
+       le laissait coince dans la grille 2 colonnes a cote du tri, bien trop
+       etroit sur un telephone. */
+    .seller-toolbar > input[type="search"],
+    .seller-toolbar > .seller-orders-search {
       grid-column: 1 / -1;
     }
 
