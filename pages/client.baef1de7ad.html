@@ -4454,6 +4454,26 @@
     font-weight: bold;
   }
 
+  /* Filtre Groupe / Unité affiché seulement sur les articles à très nombreuses
+     variantes étiquetées (ex. Bande de Groupe / Unité) : deux champs côte à
+     côte dès que la place le permet, l'un sous l'autre sinon. */
+  .product-field-groupe-unite {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    margin-bottom: 4px;
+  }
+
+  @media (max-width: 480px) {
+    .product-field-groupe-unite {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .product-field-groupe-unite[hidden] {
+    display: none;
+  }
+
   .product-option-select {
     width: 100%;
     min-height: 48px;
@@ -7511,6 +7531,7 @@
         <h2 id="product-modal-title"></h2>
         <div id="product-rating" class="product-rating" hidden></div>
         <p id="product-price" class="product-price"></p>
+        <div id="product-groupe-unite-filtre" class="product-field-groupe-unite" hidden></div>
         <label id="product-option-field" class="product-field">Option
           <select id="product-option-select" class="product-option-select" onchange="selectionnerOptionFiche()"></select>
         </label>
