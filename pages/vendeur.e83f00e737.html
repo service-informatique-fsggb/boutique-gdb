@@ -14367,6 +14367,12 @@
           <span class="seller-field-hint">Laissez vide pour une étiquette permanente. Disparaît automatiquement après cette date.</span>
         </label>
       </div>
+      <div class="seller-form-grid">
+        <label>Commentaire vendeur (note interne)
+          <textarea id="article-commentaire-vendeur" rows="3" maxlength="2000" placeholder="Note interne a l'equipe (fournisseur, point de vigilance, rappel...) : jamais visible par les clients, mais ChatGDB peut la lire et la modifier a votre demande."></textarea>
+          <span class="seller-field-hint">Non affichee sur la fiche produit cote client.</span>
+        </label>
+      </div>
       <div class="seller-form-step-nav">
         <button type="button" class="seller-secondary-button" onclick="etapeFormulaireArticlePrecedente()"><i class="fa-solid fa-arrow-left"></i> Prix &amp; stock</button>
         <span></span>
@@ -21075,7 +21081,8 @@
     stock: "article-stock",
     stockAlerte: "article-stock-alerte",
     poids: "article-poids",
-    etiquette: "article-etiquette"
+    etiquette: "article-etiquette",
+    commentaireVendeur: "article-commentaire-vendeur"
   };
 
   // parametre est un objet JSON compact tel que {"prix":9.5,"stock":12}.
@@ -26882,6 +26889,7 @@
     choisirTypeArticle_(article.statut === "Partenaire" ? "partenaire" : "boutique");
     document.getElementById("article-etiquette").value = article.etiquette || "";
     document.getElementById("article-etiquette-expiration").value = (article.etiquetteExpiration || "").slice(0, 10);
+    document.getElementById("article-commentaire-vendeur").value = article.commentaireVendeur || "";
     document.getElementById("article-lien").value = article.lien || "";
     document.getElementById("article-image-url").value = "";
     // Pas de lien brut affiche ici : la vignette au-dessus montre deja
@@ -27225,6 +27233,7 @@
       lien: document.getElementById("article-lien").value,
       etiquette: document.getElementById("article-etiquette").value,
       etiquetteExpiration: document.getElementById("article-etiquette-expiration").value,
+      commentaireVendeur: document.getElementById("article-commentaire-vendeur").value,
       poids: document.getElementById("article-poids").value,
       lienPartenaire: partenaire ? urlPartenaire.trim() : "",
       libellePartenaire: partenaire ? libellePartenaire : ""
