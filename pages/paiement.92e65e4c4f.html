@@ -3563,7 +3563,12 @@
   .article.product-card img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    /* object-fit: contain (pas cover) : une photo plus grande ou d'un autre
+       format que le cadre ne doit jamais etre coupee cote client (signale
+       sur "Cordeau d'investiture") ; CSS_Client_Finitions.html visait deja
+       ce cadrage ("meme cadrage pour toutes les photos") mais perdait face
+       a cette regle plus specifique (.article.product-card vs .product-card-image). */
+    object-fit: contain;
     display: block;
     transition: transform 0.25s ease;
   }
