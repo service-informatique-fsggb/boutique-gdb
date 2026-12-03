@@ -15209,9 +15209,19 @@ function afficherErreurPaiement(message) {
   /* Verrou sur la RACINE seulement : un overflow:hidden sur body en ferait un conteneur de défilement et l'en-tête collant (sticky) partirait avec la page, hors de l'écran. */
   html.fenetre-ouverte { overflow: hidden; }
 
-  /* ---- Fenêtres plein écran sur téléphone : le haut ne passe plus sous l'en-tête fixe ---- */
+  /* ---- Fenêtres plein écran sur téléphone ----
+     CORRECTION (03/12/2026) : cette règle datait d'un bandeau en
+     position:fixed, qu'il fallait degager avec un padding-top egal a sa
+     hauteur. Le bandeau est depuis en position:sticky avec un z-index plus
+     bas que ces fenetres (voir .shop-header dans CSS_boutique_refonte) :
+     il est maintenant couvert par leur fond plein, pas juste "en dessous".
+     Garder ce degagement ne faisait donc plus que pousser tout le contenu
+     vers le bas et perdre une bonne partie de l'ecran sur telephone — alors
+     que fiche produit, panier, compte et paiement ont chacun deja leur
+     propre fleche de retour (.shop-back-arrow) dans .shop-full-window-header,
+     donc aucune perte de navigation. */
   @media (max-width: 899px) {
-    .shop-full-window { padding-top: var(--theme-header-height, 101px); box-sizing: border-box; }
+    .shop-full-window { padding-top: clamp(16px, 4vw, 32px); box-sizing: border-box; }
     .shop-full-window-card { min-height: 100%; }
   }
 
