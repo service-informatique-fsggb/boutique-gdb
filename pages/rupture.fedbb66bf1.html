@@ -1,8 +1,4 @@
 <!DOCTYPE html>
-<!-- Page LECTURE SEULE ouverte par le QR code de l'ETIQUETTE (colle sur le
-     colis) : destinee a un transporteur/la Poste qui a besoin de retrouver
-     les informations d'acheminement sans ouvrir le colis. Aucune action
-     possible ici (voir HTML_Reception.html pour la confirmation client). -->
 <html lang="fr">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script>
   // Boutique ouverte par le chargeur anonyme (voir BACK_AppelsAnonymes.js) :
@@ -211,15 +207,62 @@
   }
 
   /* ===================== Navigation par adresse (#route) =====================
-     Une page Apps Script tourne dans un cadre isole : window.location.hash est inutilisable. Seules
-     google.script.history (push / replace / setChangeHandler) et google.script.url.getLocation fonctionnent, et
-     seulement dans l'application deployee (/exec, /dev). Tout est donc dans des try/catch : ailleurs, rien ne casse.
+     Deux configurations servent la meme page, et doivent se comporter IDENTIQUEMENT
+     (bouton Precedent qui revient dans un menu au lieu de sortir de la boutique) :
+       - application deployee (/exec, /dev) : cadre isole, window.location.hash est
+         inutilisable, seules google.script.history (push/replace/setChangeHandler) et
+         google.script.url.getLocation fonctionnent.
+       - coquille statique GitHub (developpement/statique/chargeur.js) : la page tourne
+         dans un <iframe srcdoc>, google.script.history n'existe pas, ET l'iframe ne peut
+         PAS faire lui-meme history.pushState (son document a pour URL "about:srcdoc" :
+         toute tentative leve une SecurityError, verifie). C'est donc la page EXTERIEURE
+         (chargeur.js, adresse reelle) qui tient l'historique #route a sa place : repli
+         natif ci-dessous = postMessage vers window.parent (chargeur.js repond de son
+         cote). Si l'on n'est PAS dans un cadre (page ouverte seule, outils de test), le
+         repli utilise directement window.history. Les deux cotes sont deja dans des
+         try/catch : si rien ne marche, rien ne casse.
      Chaque interface (client, vendeur, administration) dit OU elle est (suivre(route)) et sait y aller (ecouter(fn)).
      Une route est du texte sans '#', segments separes par « / » et encodes (ex. "rayon/Insignes", "produit/Bande%20de%20groupe").
      Route vide = accueil. Pendant une restauration (retour arriere, lien direct), rien n'est empile : pas de boucle. */
   window.gdbNav_ = (function () {
     var courant = "", gele = 0, minuteur = null;
-    function hist() { try { return google.script.history; } catch (e) { return null; } }
+    // Repli natif (coquille statique, et tout contexte sans google.script.history) : meme
+    // forme que google.script.history (push/replace/setChangeHandler). Dans un cadre (le
+    // cas reel : srcdoc, chargeur.js tient l'historique) -> postMessage vers le parent.
+    // Hors cadre (page ouverte seule) -> History API directe, qui marche normalement.
+    var repliNatif_ = null;
+    function dansCadre() { try { return window.parent && window.parent !== window; } catch (e) { return false; } }
+    function repliNatif() {
+      if (repliNatif_) return repliNatif_;
+      if (dansCadre()) {
+        repliNatif_ = {
+          push: function (state, titre, route) { window.parent.postMessage({ tipo: "gdbNavVers", action: "push", route: route }, "*"); },
+          replace: function (state, titre, route) { window.parent.postMessage({ tipo: "gdbNavVers", action: "replace", route: route }, "*"); },
+          setChangeHandler: function (fn) {
+            window.addEventListener("message", function (e) {
+              var m = e.data;
+              if (!m || m.tipo !== "gdbNavDepuis" || e.source !== window.parent) return;
+              fn({ state: { r: String(m.route || "") }, location: { hash: "#" + String(m.route || "") } });
+            });
+          }
+        };
+      } else {
+        repliNatif_ = {
+          push: function (state, titre, route) { window.history.pushState(state, titre || "", "#" + route); },
+          replace: function (state, titre, route) { window.history.replaceState(state, titre || "", "#" + route); },
+          setChangeHandler: function (fn) {
+            window.addEventListener("popstate", function (e) {
+              fn({ state: e.state, location: { hash: window.location.hash } });
+            });
+          }
+        };
+      }
+      return repliNatif_;
+    }
+    function hist() {
+      try { if (google.script && google.script.history) return google.script.history; } catch (e) { /* pas d'API Apps Script ici */ }
+      try { return repliNatif(); } catch (e) { return null; }
+    }
     function nettoyer(r) { return String(r == null ? "" : r).replace(/^#/, ""); }
     function geler(ms) { gele++; window.setTimeout(function () { gele = Math.max(0, gele - 1); }, ms || 500); }
     return {
@@ -229,13 +272,13 @@
         if (gele || route === courant) return;
         courant = route;
         var h = hist(); if (!h) return;
-        try { h.push({ r: route }, null, route); } catch (e) { /* hors application deployee */ }
+        try { h.push({ r: route }, null, route); } catch (e) { /* ni l'un ni l'autre ici */ }
       },
       // Remplace l'entree courante sans en creer (normalisation apres une restauration).
       remplacer: function (route) {
         route = nettoyer(route); courant = route;
         var h = hist(); if (!h) return;
-        try { h.replace({ r: route }, null, route); } catch (e) { /* hors application deployee */ }
+        try { h.replace({ r: route }, null, route); } catch (e) { /* ni l'un ni l'autre ici */ }
       },
       // Precedent / Suivant du navigateur : fn(route) ouvre l'endroit demande ; rien n'est empile pendant ce temps.
       ecouter: function (fn) {
@@ -247,13 +290,23 @@
             courant = r; geler(600);
             try { fn(r); } catch (err) { if (window.console) console.warn("Navigation : ouverture impossible", r, err); }
           });
-        } catch (e) { /* hors application deployee */ }
+        } catch (e) { /* ni l'un ni l'autre ici */ }
       },
       // Adresse ouverte (lien direct, F5) : cb(route) une seule fois ; route vide si rien.
       lireInitiale: function (cb) {
         var fait = false, fin = function (r) { if (fait) return; fait = true; cb(nettoyer(r)); };
-        try { google.script.url.getLocation(function (loc) { fin(loc && loc.hash); }); window.setTimeout(function () { fin(""); }, 1500); }
-        catch (e) { fin(""); }
+        try {
+          if (google.script && google.script.url) {
+            google.script.url.getLocation(function (loc) { fin(loc && loc.hash); });
+            window.setTimeout(function () { fin(""); }, 1500);
+            return;
+          }
+        } catch (e) { /* pas d'API Apps Script ici */ }
+        // Coquille statique : window.location.hash du cadre srcdoc est toujours vide
+        // (son URL de document est "about:srcdoc") ; chargeur.js transmet le hash
+        // reel de la page exterieure via window.GDB_HASH_INITIALE (assembler()).
+        try { if (typeof window.GDB_HASH_INITIALE === "string") { fin(window.GDB_HASH_INITIALE); return; } } catch (e) { /* non fourni */ }
+        try { fin(window.location.hash); } catch (e) { fin(""); }
       },
       // Ouvre une route lue au chargement SANS l'empiler, puis fixe l'adresse.
       restaurer: function (route, ouvrir) {
@@ -2569,42 +2622,75 @@
   }
 </style>
   <style>
-    body { display: grid; place-items: start center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
-    .colis { width: min(480px, 100%); padding: 24px; background: var(--theme-white); border: 1px solid var(--theme-line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0, 7, 97, 0.12); }
-    .colis-entete { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-    .colis-entete img { width: 44px; height: 44px; object-fit: contain; }
-    .colis h1 { margin: 0; color: var(--theme-blue); font-size: 18px; }
-    .colis-bloc { margin-bottom: 14px; padding: 12px 14px; background: var(--theme-bg, #f7f8ff); border-radius: 10px; }
-    .colis-bloc h2 { margin: 0 0 4px; color: var(--theme-gold, #c8a24a); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
-    .colis-bloc p { margin: 0; font-size: 15px; line-height: 1.5; }
-    .colis-contenu { display: flex; flex-direction: column; gap: 4px; }
-    .colis-contenu span { font-size: 13px; }
-    .erreur { color: #9a2530; }
+    body { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+    .rupture { width: min(460px, 100%); padding: 26px 22px; text-align: center; background: var(--theme-white); border: 1px solid var(--theme-line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0, 7, 97, 0.12); }
+    .rupture img { width: 64px; height: 64px; object-fit: contain; }
+    .rupture h1 { margin: 10px 0 6px; color: var(--theme-blue); font-size: 21px; }
+    .rupture p { margin: 8px 0; color: var(--theme-muted); font-size: 15px; line-height: 1.5; }
+    .rupture .article { padding: 10px 12px; color: var(--theme-blue); background: var(--theme-sand); border-radius: 10px; font-weight: bold; }
+    .rupture .icone { margin: 8px 0; color: var(--theme-success); font-size: 44px; }
+    .rupture .choix { display: grid; gap: 10px; margin-top: 16px; }
+    .rupture .choix button { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 12px; padding: 12px 14px; color: var(--theme-blue); text-align: left; background: #fff; border: 2px solid var(--theme-line); border-radius: 12px; font: inherit; cursor: pointer; }
+    .rupture .choix button:hover:not(:disabled) { border-color: var(--theme-blue); }
+    .rupture .choix button i { font-size: 20px; text-align: center; }
+    .rupture .choix button strong { display: block; font-size: 15px; }
+    .rupture .choix button small { color: var(--theme-muted); font-size: 12px; line-height: 1.35; }
+    .rupture .choix button.is-choisi { border-color: var(--theme-success); background: #f0f9f2; }
+    .erreur { color: #9a2530 !important; }
   </style>
-  <script>window.MANIFESTE = __BOOTSTRAP_JSON__;</script>
+  <script>window.RUPTURE = __BOOTSTRAP_JSON__;</script>
 </head>
 <body>
-  <main class="colis" id="colis"></main>
+  <main class="rupture" id="rupture"></main>
   <script>
     (function () {
-      var m = window.MANIFESTE || {};
-      var hote = document.getElementById('colis');
+      var r = window.RUPTURE || {};
+      var hote = document.getElementById('rupture');
+      var logo = '<img src="https://drive.google.com/thumbnail?id=1FR8lKfSS-20CdkOoz4Sof3axGMiInerq&sz=w200" alt="Boutique GDB">';
       function echapper(v) { return String(v || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-      var logo = '<img src="https://drive.google.com/thumbnail?id=1FR8lKfSS-20CdkOoz4Sof3axGMiInerq&sz=w120" alt="">';
-      if (!m.valide) {
-        hote.innerHTML = '<div class="colis-entete">' + logo + '<h1>Colis inconnu</h1></div><p class="erreur">Cette référence ne correspond à aucune commande.</p>';
+      function euros(n) { return Number(n || 0).toFixed(2).replace('.', ',') + ' €'; }
+      var PHRASES = {
+        rembourser: 'Vous serez remboursé(e) : la boutique effectue le remboursement et vous prévient.',
+        avoir: 'Vous recevrez un avoir, déduit automatiquement de votre prochaine commande.',
+        attendre: 'Nous vous enverrons l\'article dès qu\'il sera réapprovisionné.'
+      };
+      function merci(choix) {
+        hote.innerHTML = logo + '<div class="icone"><i class="fa-solid fa-circle-check"></i></div><h1>C\'est noté, merci !</h1><p>' + echapper(PHRASES[choix] || '') + '</p>' +
+          '<p>Vous pouvez fermer cette page. Un changement d\'avis ? Rouvrez le lien de l\'e-mail tant que la boutique n\'a pas traité votre demande.</p>';
+      }
+      if (!r.valide) {
+        hote.innerHTML = logo + '<h1>Lien invalide</h1><p class="erreur">Ce lien ne correspond à aucune demande. Utilisez celui de l\'e-mail reçu.</p>';
         return;
       }
-      hote.innerHTML =
-        '<div class="colis-entete">' + logo + '<h1>Boutique GDB : ' + echapper(m.reference) + '</h1></div>' +
-        '<div class="colis-bloc"><h2>' + (m.relais ? 'Point relais' : 'Destinataire') + '</h2><p><strong>' + echapper(m.destinataire) + '</strong><br>' +
-          (m.lignes || []).map(echapper).join('<br>') +
-          (m.telephone ? '<br>Tél. ' + echapper(m.telephone) : '') + '</p></div>' +
-        (m.contenu && m.contenu.length
-          ? '<div class="colis-bloc"><h2>Contenu (' + m.contenu.length + ' article' + (m.contenu.length > 1 ? 's' : '') + ')</h2><div class="colis-contenu">' +
-            m.contenu.map(function (l) { return '<span>• ' + echapper(l.nom) + (l.option ? ' (' + echapper(l.option) + ')' : '') + ' × ' + echapper(l.quantite) + '</span>'; }).join('') + '</div></div>'
-          : '') +
-        '<div class="colis-bloc"><h2>Contact vendeur</h2><p>' + echapper(m.contactVendeur) + '</p></div>';
+      if (r.cloture) {
+        hote.innerHTML = logo + '<h1>Demande déjà traitée</h1><p>La boutique a déjà donné suite à cette demande (commande ' + echapper(r.reference) + '). Pour toute question, répondez à l\'e-mail reçu.</p>';
+        return;
+      }
+      hote.innerHTML = logo + '<h1>Article en rupture de stock</h1>' +
+        '<p>Désolés, votre commande <strong>' + echapper(r.reference) + '</strong> contient un article qui n\'est pas disponible pour le moment :</p>' +
+        '<p class="article">' + echapper(r.article) + ' × ' + echapper(r.quantite) + ' · ' + euros(r.montant) + '</p>' +
+        '<p>Que préférez-vous ?</p>' +
+        '<div class="choix">' +
+        '<button type="button" data-choix="rembourser"><i class="fa-solid fa-money-bill-transfer"></i><span><strong>Être remboursé(e)</strong><small>Le vendeur vous rembourse ' + euros(r.montant) + '.</small></span></button>' +
+        '<button type="button" data-choix="avoir"><i class="fa-solid fa-ticket"></i><span><strong>Recevoir un avoir</strong><small>' + euros(r.montant) + ' déduits de votre prochaine commande.</small></span></button>' +
+        '<button type="button" data-choix="attendre"><i class="fa-solid fa-truck-ramp-box"></i><span><strong>Recevoir l\'article plus tard</strong><small>Envoi dès que l\'article est réapprovisionné.</small></span></button>' +
+        '</div><p class="erreur" id="erreur" hidden></p>';
+      var courant = r.choix;
+      if (courant) { var b = hote.querySelector('[data-choix="' + courant + '"]'); if (b) b.classList.add('is-choisi'); }
+      hote.querySelectorAll('button[data-choix]').forEach(function (bouton) {
+        bouton.addEventListener('click', function () {
+          hote.querySelectorAll('button[data-choix]').forEach(function (b) { b.disabled = true; });
+          google.script.run
+            .withSuccessHandler(function () { merci(bouton.getAttribute('data-choix')); })
+            .withFailureHandler(function (e) {
+              hote.querySelectorAll('button[data-choix]').forEach(function (b) { b.disabled = false; });
+              var p = document.getElementById('erreur');
+              p.textContent = (e && e.message) || 'Erreur, réessayez.';
+              p.hidden = false;
+            })
+            .choisirOptionRupture(r.ru, bouton.getAttribute('data-choix'));
+        });
+      });
     })();
   </script>
 </body>

@@ -207,15 +207,62 @@
   }
 
   /* ===================== Navigation par adresse (#route) =====================
-     Une page Apps Script tourne dans un cadre isole : window.location.hash est inutilisable. Seules
-     google.script.history (push / replace / setChangeHandler) et google.script.url.getLocation fonctionnent, et
-     seulement dans l'application deployee (/exec, /dev). Tout est donc dans des try/catch : ailleurs, rien ne casse.
+     Deux configurations servent la meme page, et doivent se comporter IDENTIQUEMENT
+     (bouton Precedent qui revient dans un menu au lieu de sortir de la boutique) :
+       - application deployee (/exec, /dev) : cadre isole, window.location.hash est
+         inutilisable, seules google.script.history (push/replace/setChangeHandler) et
+         google.script.url.getLocation fonctionnent.
+       - coquille statique GitHub (developpement/statique/chargeur.js) : la page tourne
+         dans un <iframe srcdoc>, google.script.history n'existe pas, ET l'iframe ne peut
+         PAS faire lui-meme history.pushState (son document a pour URL "about:srcdoc" :
+         toute tentative leve une SecurityError, verifie). C'est donc la page EXTERIEURE
+         (chargeur.js, adresse reelle) qui tient l'historique #route a sa place : repli
+         natif ci-dessous = postMessage vers window.parent (chargeur.js repond de son
+         cote). Si l'on n'est PAS dans un cadre (page ouverte seule, outils de test), le
+         repli utilise directement window.history. Les deux cotes sont deja dans des
+         try/catch : si rien ne marche, rien ne casse.
      Chaque interface (client, vendeur, administration) dit OU elle est (suivre(route)) et sait y aller (ecouter(fn)).
      Une route est du texte sans '#', segments separes par « / » et encodes (ex. "rayon/Insignes", "produit/Bande%20de%20groupe").
      Route vide = accueil. Pendant une restauration (retour arriere, lien direct), rien n'est empile : pas de boucle. */
   window.gdbNav_ = (function () {
     var courant = "", gele = 0, minuteur = null;
-    function hist() { try { return google.script.history; } catch (e) { return null; } }
+    // Repli natif (coquille statique, et tout contexte sans google.script.history) : meme
+    // forme que google.script.history (push/replace/setChangeHandler). Dans un cadre (le
+    // cas reel : srcdoc, chargeur.js tient l'historique) -> postMessage vers le parent.
+    // Hors cadre (page ouverte seule) -> History API directe, qui marche normalement.
+    var repliNatif_ = null;
+    function dansCadre() { try { return window.parent && window.parent !== window; } catch (e) { return false; } }
+    function repliNatif() {
+      if (repliNatif_) return repliNatif_;
+      if (dansCadre()) {
+        repliNatif_ = {
+          push: function (state, titre, route) { window.parent.postMessage({ tipo: "gdbNavVers", action: "push", route: route }, "*"); },
+          replace: function (state, titre, route) { window.parent.postMessage({ tipo: "gdbNavVers", action: "replace", route: route }, "*"); },
+          setChangeHandler: function (fn) {
+            window.addEventListener("message", function (e) {
+              var m = e.data;
+              if (!m || m.tipo !== "gdbNavDepuis" || e.source !== window.parent) return;
+              fn({ state: { r: String(m.route || "") }, location: { hash: "#" + String(m.route || "") } });
+            });
+          }
+        };
+      } else {
+        repliNatif_ = {
+          push: function (state, titre, route) { window.history.pushState(state, titre || "", "#" + route); },
+          replace: function (state, titre, route) { window.history.replaceState(state, titre || "", "#" + route); },
+          setChangeHandler: function (fn) {
+            window.addEventListener("popstate", function (e) {
+              fn({ state: e.state, location: { hash: window.location.hash } });
+            });
+          }
+        };
+      }
+      return repliNatif_;
+    }
+    function hist() {
+      try { if (google.script && google.script.history) return google.script.history; } catch (e) { /* pas d'API Apps Script ici */ }
+      try { return repliNatif(); } catch (e) { return null; }
+    }
     function nettoyer(r) { return String(r == null ? "" : r).replace(/^#/, ""); }
     function geler(ms) { gele++; window.setTimeout(function () { gele = Math.max(0, gele - 1); }, ms || 500); }
     return {
@@ -225,13 +272,13 @@
         if (gele || route === courant) return;
         courant = route;
         var h = hist(); if (!h) return;
-        try { h.push({ r: route }, null, route); } catch (e) { /* hors application deployee */ }
+        try { h.push({ r: route }, null, route); } catch (e) { /* ni l'un ni l'autre ici */ }
       },
       // Remplace l'entree courante sans en creer (normalisation apres une restauration).
       remplacer: function (route) {
         route = nettoyer(route); courant = route;
         var h = hist(); if (!h) return;
-        try { h.replace({ r: route }, null, route); } catch (e) { /* hors application deployee */ }
+        try { h.replace({ r: route }, null, route); } catch (e) { /* ni l'un ni l'autre ici */ }
       },
       // Precedent / Suivant du navigateur : fn(route) ouvre l'endroit demande ; rien n'est empile pendant ce temps.
       ecouter: function (fn) {
@@ -243,13 +290,23 @@
             courant = r; geler(600);
             try { fn(r); } catch (err) { if (window.console) console.warn("Navigation : ouverture impossible", r, err); }
           });
-        } catch (e) { /* hors application deployee */ }
+        } catch (e) { /* ni l'un ni l'autre ici */ }
       },
       // Adresse ouverte (lien direct, F5) : cb(route) une seule fois ; route vide si rien.
       lireInitiale: function (cb) {
         var fait = false, fin = function (r) { if (fait) return; fait = true; cb(nettoyer(r)); };
-        try { google.script.url.getLocation(function (loc) { fin(loc && loc.hash); }); window.setTimeout(function () { fin(""); }, 1500); }
-        catch (e) { fin(""); }
+        try {
+          if (google.script && google.script.url) {
+            google.script.url.getLocation(function (loc) { fin(loc && loc.hash); });
+            window.setTimeout(function () { fin(""); }, 1500);
+            return;
+          }
+        } catch (e) { /* pas d'API Apps Script ici */ }
+        // Coquille statique : window.location.hash du cadre srcdoc est toujours vide
+        // (son URL de document est "about:srcdoc") ; chargeur.js transmet le hash
+        // reel de la page exterieure via window.GDB_HASH_INITIALE (assembler()).
+        try { if (typeof window.GDB_HASH_INITIALE === "string") { fin(window.GDB_HASH_INITIALE); return; } } catch (e) { /* non fourni */ }
+        try { fin(window.location.hash); } catch (e) { fin(""); }
       },
       // Ouvre une route lue au chargement SANS l'empiler, puis fixe l'adresse.
       restaurer: function (route, ouvrir) {

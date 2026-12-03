@@ -16,7 +16,7 @@
 */
 (function () {
   var EXEC = "https://script.google.com/macros/s/AKfycbwW5GeOkiFxzGFXulOqIjNqGaZEMEk8QnHiHujMLhS59MN09ECAXTZITMmCuFcn3aLD/exec";
-  var PAGES = {"client":"pages/client.f80bea87f7.html","vendeur":"pages/vendeur.988e8078f6.html","admin":"pages/admin.8fc0673bea.html","paiement":"pages/paiement.92e65e4c4f.html","reception":"pages/reception.1b98f90886.html","colis":"pages/colis.ae8feba71f.html","rupture":"pages/rupture.8158563988.html","avis":"pages/avis.8f87553d4e.html","vendeur-autotest":"pages/vendeur-autotest.988e8078f6.html"};
+  var PAGES = {"client":"pages/client.939591c09b.html","vendeur":"pages/vendeur.f58458247c.html","admin":"pages/admin.3b5353be1c.html","paiement":"pages/paiement.68ece250b7.html","reception":"pages/reception.5e0b92e495.html","colis":"pages/colis.31f1622429.html","rupture":"pages/rupture.fedbb66bf1.html","avis":"pages/avis.94f70a8a4d.html","vendeur-autotest":"pages/vendeur-autotest.f58458247c.html"};
   var RACINE = new URL(".", document.currentScript.src).href;
   var CACHE_GABARITS = "boutique-gdb-gabarits";
   var CLE_DONNEES = "boutique-gdb-donnees-";   // + nom de l'instantane
@@ -129,12 +129,44 @@
 
   function assembler(html, bootstrap) {
     // Adresse de la boutique pour les liens que la page fabrique elle-meme
-    // (elle tourne dans un cadre about:srcdoc, sans adresse propre).
-    var racine = "<script>window.URL_RACINE_BOUTIQUE = " + jsonPourScript(RACINE) + ";</script>";
+    // (elle tourne dans un cadre about:srcdoc, sans adresse propre). Le hash
+    // initial (#route) est transmis de la meme facon : un cadre srcdoc n'a
+    // jamais lui-meme de location.hash (son URL de document est litteralement
+    // "about:srcdoc"), donc gdbNav_ (SCRIPT_Stockage.html) lit cette variable
+    // au demarrage au lieu de window.location.hash.
+    var racine = "<script>window.URL_RACINE_BOUTIQUE = " + jsonPourScript(RACINE) + ";" +
+      "window.GDB_HASH_INITIALE = " + jsonPourScript(location.hash.replace(/^#/, "")) + ";</script>";
     return html
       .replace(/<head[^>]*>/i, function (balise) { return balise + racine; })
       .replace("__BOOTSTRAP_JSON__", function () { return jsonPourScript(bootstrap); });
   }
+
+  // ----- Pont de navigation #route (gdbNav_, SCRIPT_Stockage.html) -----
+  // Le cadre srcdoc ne peut PAS faire lui-meme history.pushState (son document
+  // a pour URL "about:srcdoc" : toute tentative leve une SecurityError), donc
+  // c'est la page EXTERIEURE (adresse reelle) qui tient l'historique #route a
+  // sa place, sur demande (postMessage), et le previent au Precedent/Suivant.
+  // Identite verifiee par e.source (le cadre courant), pas par l'origine : un
+  // cadre srcdoc a une origine opaque ("null") meme quand il herite les memes
+  // droits de script que la page qui le contient.
+  window.addEventListener("message", function (e) {
+    var m = e.data;
+    if (!m || typeof m !== "object" || !/^gdbNav/.test(String(m.tipo))) return;
+    if (!cadre || e.source !== cadre.contentWindow) return;
+    if (m.tipo === "gdbNavVers") {
+      var route = String(m.route || "");
+      var url = location.pathname + location.search + (route ? "#" + route : "");
+      try {
+        if (m.action === "replace") history.replaceState({ r: route }, "", url);
+        else history.pushState({ r: route }, "", url);
+      } catch (err) { /* adresse invalide : on ignore, rien ne doit casser */ }
+    }
+  });
+  window.addEventListener("popstate", function (e) {
+    if (!cadre) return;
+    var route = (e.state && typeof e.state.r === "string") ? e.state.r : location.hash.replace(/^#/, "");
+    try { cadre.contentWindow.postMessage({ tipo: "gdbNavDepuis", route: route }, "*"); } catch (err) { /* cadre deja retire */ }
+  });
 
   var cadre = null;
   var touche = false;
