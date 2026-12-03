@@ -6010,7 +6010,12 @@
     align-items: flex-start;
     justify-content: center;
     padding: clamp(16px, 4vw, 48px);
-    padding-top: max(clamp(16px, 4vw, 48px), var(--theme-header-height));
+    /* CORRECTION (03/12/2026) : degagement pour le bandeau catalogue retire —
+       le bandeau est maintenant SOUS ces vues plein ecran (z-index corrige,
+       voir .shop-header), qu'il couvre entierement au lieu d'y laisser voir
+       au travers. Garder le degagement de sa hauteur ne faisait plus que
+       pousser le contenu vers le bas pour rien. */
+    padding-top: clamp(16px, 4vw, 48px);
     overflow-y: auto;
     box-sizing: border-box;
     /* Fond plein (pas de voile sombre/flouté) : le panier et le paiement doivent
