@@ -4839,8 +4839,8 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
           <p class="admin-announcement-hint">
             Chaque jour, Google et les autres messageries renvoient un rapport listant les serveurs
             qui ont envoyé du courrier au nom de <strong>fsggb.fr</strong>, et si ce courrier était
-            authentifié. Un échec signale soit un envoi mal configuré — vos confirmations de commande
-            partant en indésirables sans aucune alerte — soit quelqu’un qui usurpe le domaine.
+            authentifié. Un échec signale soit un envoi mal configuré (vos confirmations de commande
+            partant en indésirables sans aucune alerte), soit quelqu’un qui usurpe le domaine.
           </p>
           <div id="admin-dmarc-metrics" class="admin-metrics"></div>
           <div id="admin-dmarc-content"></div>
@@ -4887,7 +4887,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
               Range les bordereaux restés à la racine dans des sous-dossiers <strong>année / mois</strong>,
               d’après leur date de création. Les fichiers sont <strong>déplacés</strong>, pas copiés :
               les liens « Bordereau » enregistrés dans les commandes continuent de fonctionner.
-              L’opération se relance autant de fois que nécessaire — chaque passage traite un lot et
+              L’opération se relance autant de fois que nécessaire : chaque passage traite un lot et
               indique ce qu’il reste.
             </p>
             <div class="admin-announcement-row">
@@ -4903,7 +4903,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
             <p class="admin-announcement-hint">
               Fait passer en <strong>« Expédiée »</strong> toutes les commandes payées encore à un statut
               antérieur (« À traiter » ou « En préparation ») dans la base, <strong>sans envoyer d’e-mail
-              de suivi au client</strong> — à utiliser une seule fois pour rattraper le système quand ces
+              de suivi au client</strong>, à utiliser une seule fois pour rattraper le système quand ces
               commandes ont en réalité déjà été expédiées physiquement, le 02/12/2026.
               Action réservée à l’administrateur et journalisée (onglet Activité).
             </p>
@@ -4944,7 +4944,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
               Le dossier reste privé (ci-dessus), mais chaque bordereau est désormais partagé
               <strong>individuellement</strong> dès sa création : son lien s’ouvre sans connexion Google,
               sans exposer les autres commandes du dossier. Les bordereaux créés <strong>avant</strong> ce
-              correctif ne l’ont pas encore — utilisez le bouton ci-dessous pour les rattraper (une seule
+              correctif ne l’ont pas encore : utilisez le bouton ci-dessous pour les rattraper (une seule
               fois suffit, relancez si « Passage terminé » indique qu’il en reste).
             </p>
             <div class="admin-announcement-row">
@@ -5014,7 +5014,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
             L’adresse IP et la position sont transmises <em>par le navigateur</em> : une personne
             technique peut en envoyer d’autres. Par ailleurs une IP ne désigne pas une personne
             (local partagé, partage de connexion, VPN). À utiliser comme indice, jamais comme preuve
-            — et à ne pas confondre avec une authentification.
+            et à ne pas confondre avec une authentification.
             Ces données ne sont visibles que d’ici : les vendeurs n’y ont pas accès.
           </p>
           <div id="admin-connexions-synthese" class="admin-metrics"></div>
@@ -5088,7 +5088,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
       <section id="admin-tab-voir-comme" class="admin-tab-panel">
         <section class="admin-panel">
           <div class="admin-panel-heading"><h2><i class="fa-solid fa-eye"></i> Voir comme un membre</h2><span>Consultation seule</span></div>
-          <p class="admin-orders-help" style="margin:0 0 10px; padding:0 18px; color:var(--admin-muted); font-size:12px;"><i class="fa-solid fa-circle-info"></i> Affiche les filtres de catalogue et l'historique de commandes d'une adresse, exactement comme ce membre les voit lui-même. <strong>Lecture seule</strong> : impossible de passer ou de payer une commande avec cet aperçu, même par erreur — ce n'est pas une connexion. Chaque aperçu est journalisé (onglet Activité).</p>
+          <p class="admin-orders-help" style="margin:0 0 10px; padding:0 18px; color:var(--admin-muted); font-size:12px;"><i class="fa-solid fa-circle-info"></i> Affiche les filtres de catalogue et l'historique de commandes d'une adresse, exactement comme ce membre les voit lui-même. <strong>Lecture seule</strong> : impossible de passer ou de payer une commande avec cet aperçu, même par erreur : ce n'est pas une connexion. Chaque aperçu est journalisé (onglet Activité).</p>
           <div class="admin-announcement-row">
             <input id="admin-voircomme-email" type="email" maxlength="120" placeholder="prenom.nom@fsggb.fr" autocomplete="off">
             <button type="button" onclick="demarrerVoirCommeAdmin()"><i class="fa-solid fa-magnifying-glass"></i> Voir ce membre</button>
@@ -5136,7 +5136,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
       <div id="admin-par-annonce" class="admin-par-extra-bloc">
         <section class="admin-panel admin-announcement-form">
           <div class="admin-panel-heading"><h2><i class="fa-solid fa-bullhorn"></i> Annonce boutique (visible côté client)</h2></div>
-          <p class="admin-announcement-hint">Message affiché en bandeau sous l'en-tête du site client — pas d'écran bloquant. Laissez le champ vide puis enregistrez pour retirer l'annonce. Modifiable aussi depuis l'interface vendeur (Accueil).</p>
+          <p class="admin-announcement-hint">Message affiché en bandeau sous l'en-tête du site client, pas d'écran bloquant. Laissez le champ vide puis enregistrez pour retirer l'annonce. Modifiable aussi depuis l'interface vendeur (Accueil).</p>
           <div class="admin-announcement-row">
             <input id="admin-annonce-texte" maxlength="300" placeholder="Ex : Fermeture exceptionnelle le 15 septembre">
             <select id="admin-annonce-type" aria-label="Type d'annonce">

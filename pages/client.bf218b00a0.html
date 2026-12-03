@@ -8978,7 +8978,7 @@
     }
     niveaux.push({ libelle: articleCourant.Nom || "Produit" });
 
-    var options = getOptionsFichePourArticle(articleCourant).options;
+    var options = getOptionsFichePourArticle(articleCourant, ficheFiltresOverride_()).options;
     if (options.length > 1 && optionCourante) {
       var libelle = getOptionDescription(optionCourante);
       if (libelle) niveaux.push({ libelle: libelle });
@@ -9024,13 +9024,32 @@
     adopterRayonDuProduit_(article);
     articleCourant = article;
     try { afficherRenduProduit_(article); } catch (e) { /* sans photos de rendu */ }
-    var fiche = getOptionsFichePourArticle(article);
-    var options = fiche.options;
-    optionCourante = fiche.parDefaut;
+
+    initFiltreFicheGroupeUnite_(article);
 
     document.getElementById("product-category").textContent = article.Categorie || "";
     document.getElementById("product-modal-title").textContent = article.Nom || "";
+
+    rafraichirSelectionFiche_();
     majFilArianeProduit();
+    appliquerFicheArticlePartenaire_(article);
+
+    var modal = document.getElementById("product-modal");
+    modal.classList.add("is-open");
+    modal.setAttribute("aria-hidden", "false");
+  }
+
+  // Reconstruit le select des options (+ optgroups « pour votre sélection »
+  // / « autres variantes »), choisit optionCourante, met à jour la galerie et
+  // l'avis de sélection — à partir du filtre Groupe / Unité local courant
+  // (ficheFiltresOverride_) ou des cases du catalogue si aucune structure
+  // Groupe/Unité n'a été détectée pour cet article. Appelé à l'ouverture de
+  // la fiche ET à chaque changement de Groupe ou d'Unité.
+  function rafraichirSelectionFiche_() {
+    if (!articleCourant) return;
+    var fiche = getOptionsFichePourArticle(articleCourant, ficheFiltresOverride_());
+    var options = fiche.options;
+    optionCourante = fiche.parDefaut;
 
     var select = document.getElementById("product-option-select");
     var optionField = document.getElementById("product-option-field");
@@ -9038,7 +9057,7 @@
     var ajouterOptionSelect = function (parent, option) {
       var item = document.createElement("option");
       item.value = String(option.ID);
-      item.textContent = getOptionDescription(option) + (stockAchetable_(option) <= 0 ? " — rupture de stock" : "");
+      item.textContent = getOptionDescription(option) + (stockAchetable_(option) <= 0 ? " (rupture de stock)" : "");
       parent.appendChild(item);
     };
     if (fiche.groupes) {
@@ -9058,11 +9077,138 @@
     rendreOptionFiche();
     rendreGalerieProduit();
     majAvisSelectionFiche_();
-    appliquerFicheArticlePartenaire_(article);
+  }
 
-    var modal = document.getElementById("product-modal");
-    modal.classList.add("is-open");
-    modal.setAttribute("aria-hidden", "false");
+  // ----- Filtre Groupe / Unité local à la fiche produit -----
+  // Pour un article dont (quasi) toutes les variantes portent à la fois un
+  // Lieu (= Groupe) ET une Unité structurés (BACK_BoutiqueDatabase.js,
+  // optionMatchesCurrentFilters), et qui compte beaucoup de variantes
+  // (ex. « Bande de Groupe / Unité », une par groupe/unité de la fédération) :
+  // un visiteur qui ne filtre pas déjà le catalogue (case cochée, ou profil
+  // connu à la connexion) verrait sinon TOUTES les variantes mélangées dans
+  // un seul menu et aucune image évidente à l'ouverture. On affiche alors
+  // deux champs Groupe / Unité propres à la fiche (jamais les cases à cocher
+  // du catalogue, qu'on ne touche pas), avec un groupe et une unité
+  // présélectionnés pour qu'une image soit visible tout de suite.
+
+  // Détecte si un article a ce profil et construit, à partir de SES variantes
+  // (pas d'un champ dédié : aucun n'existe dans le modèle de données —
+  // vérifié dans BACK_BoutiqueDatabase.js, la taxonomie Groupe/Unité du
+  // vendeur est volontairement un simple référentiel à plat, sans lien entre
+  // les deux axes), la liste des groupes et, pour chacun, ses unités.
+  // L'ordre reprend celui choisi par le vendeur pour les filtres du
+  // catalogue (window.BOUTIQUE_BOOTSTRAP.taxonomie), à défaut l'alphabétique.
+  function detecterGroupeUniteArticle_(options) {
+    if (!options || options.length < 8) return null;
+    var taxonomie = ((window.BOUTIQUE_BOOTSTRAP || {}).taxonomie) || {};
+    var libelleLieu = {}, libelleUnite = {}, ordreLieux = [], ordreUnites = [];
+    (taxonomie.lieux || []).forEach(function (l) { libelleLieu[l.valeur] = l.libelle || l.valeur; ordreLieux.push(l.valeur); });
+    (taxonomie.unites || []).forEach(function (u) { libelleUnite[u.valeur] = u.libelle || u.valeur; ordreUnites.push(u.valeur); });
+
+    var uniteParLieu = {}, etiquetees = 0;
+    options.forEach(function (option) {
+      var lieux = splitStructuredValues(option.Lieux), unites = splitStructuredValues(option.Unites);
+      if (!lieux.length || !unites.length) return;
+      etiquetees++;
+      lieux.forEach(function (l) {
+        if (!uniteParLieu[l]) uniteParLieu[l] = {};
+        unites.forEach(function (u) { uniteParLieu[l][u] = true; });
+      });
+    });
+    // Quasi-totalité des variantes étiquetées sur les deux axes, et au moins
+    // deux groupes distincts : sinon un simple select suffit (comportement
+    // inchangé pour tous les autres articles à options).
+    var lieuxTries = Object.keys(uniteParLieu);
+    if (etiquetees < options.length * 0.9 || lieuxTries.length < 2) return null;
+
+    var trierSelonTaxonomie_ = function (valeurs, ordre, libelles) {
+      return valeurs.sort(function (a, b) {
+        var ia = ordre.indexOf(a), ib = ordre.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return (libelles[a] || a).localeCompare(libelles[b] || b, "fr");
+      });
+    };
+    trierSelonTaxonomie_(lieuxTries, ordreLieux, libelleLieu);
+    var unitesParLieuTriees = {};
+    lieuxTries.forEach(function (l) {
+      unitesParLieuTriees[l] = trierSelonTaxonomie_(Object.keys(uniteParLieu[l]), ordreUnites, libelleUnite);
+    });
+    return { lieux: lieuxTries, unitesParLieu: unitesParLieuTriees, libelleLieu: libelleLieu, libelleUnite: libelleUnite };
+  }
+
+  // Recalcule la structure Groupe/Unité pour l'article ouvert et choisit un
+  // groupe + une unité par défaut (le choix précédent s'il reste valide pour
+  // cet article, sinon le premier de la liste) : une image est toujours
+  // visible dès l'ouverture, jamais un état vide.
+  function initFiltreFicheGroupeUnite_(article) {
+    var filtresCatalogue = getCurrentShopFilters();
+    var filtresCatalogueActifs = filtresCatalogue.lieux.length > 0 || filtresCatalogue.unites.length > 0;
+    // Un visiteur qui filtre déjà le catalogue (case cochée, ou profil connu
+    // à la connexion) a sa propre sélection : on ne la double pas avec un
+    // second filtre local, la logique existante (groupes.correspondent/autres)
+    // s'en charge déjà.
+    ficheStructureGroupeUnite = filtresCatalogueActifs ? null : detecterGroupeUniteArticle_(getOptions(article));
+    if (ficheStructureGroupeUnite) {
+      if (!ficheFiltreGroupe || ficheStructureGroupeUnite.lieux.indexOf(ficheFiltreGroupe) === -1) {
+        ficheFiltreGroupe = ficheStructureGroupeUnite.lieux[0];
+      }
+      var unitesDisponibles = ficheStructureGroupeUnite.unitesParLieu[ficheFiltreGroupe] || [];
+      if (!ficheFiltreUnite || unitesDisponibles.indexOf(ficheFiltreUnite) === -1) {
+        ficheFiltreUnite = unitesDisponibles[0] || null;
+      }
+    } else {
+      ficheFiltreGroupe = null;
+      ficheFiltreUnite = null;
+    }
+    rendreFiltreFicheGroupeUnite_();
+  }
+
+  function rendreFiltreFicheGroupeUnite_() {
+    var hote = document.getElementById("product-groupe-unite-filtre");
+    if (!hote) return;
+    var s = ficheStructureGroupeUnite;
+    if (!s) { hote.hidden = true; hote.innerHTML = ""; return; }
+    hote.hidden = false;
+    var unites = s.unitesParLieu[ficheFiltreGroupe] || [];
+    hote.innerHTML =
+      '<label class="product-field">Groupe<select id="product-filtre-groupe" class="product-option-select" onchange="changerFiltreFicheGroupe()">' +
+      s.lieux.map(function (l) {
+        return '<option value="' + escapeHtml(l) + '"' + (l === ficheFiltreGroupe ? " selected" : "") + '>' + escapeHtml(s.libelleLieu[l] || l) + '</option>';
+      }).join("") +
+      '</select></label>' +
+      '<label class="product-field">Unité<select id="product-filtre-unite" class="product-option-select" onchange="changerFiltreFicheUnite()">' +
+      unites.map(function (u) {
+        return '<option value="' + escapeHtml(u) + '"' + (u === ficheFiltreUnite ? " selected" : "") + '>' + escapeHtml(s.libelleUnite[u] || u) + '</option>';
+      }).join("") +
+      '</select></label>';
+  }
+
+  function changerFiltreFicheGroupe() {
+    var champ = document.getElementById("product-filtre-groupe");
+    if (!champ || !ficheStructureGroupeUnite) return;
+    ficheFiltreGroupe = champ.value;
+    var unitesDisponibles = ficheStructureGroupeUnite.unitesParLieu[ficheFiltreGroupe] || [];
+    ficheFiltreUnite = unitesDisponibles[0] || null;
+    rendreFiltreFicheGroupeUnite_();
+    rafraichirSelectionFiche_();
+    majFilArianeProduit();
+  }
+
+  function changerFiltreFicheUnite() {
+    var champ = document.getElementById("product-filtre-unite");
+    if (!champ) return;
+    ficheFiltreUnite = champ.value;
+    rafraichirSelectionFiche_();
+    majFilArianeProduit();
+  }
+
+  // Filtre à passer à getOptionsFichePourArticle : le filtre Groupe/Unité
+  // local de la fiche quand il s'applique, sinon null (= cases du catalogue).
+  function ficheFiltresOverride_() {
+    if (!ficheStructureGroupeUnite) return null;
+    return { categorie: "toutes", lieux: ficheFiltreGroupe ? [ficheFiltreGroupe] : [], unites: ficheFiltreUnite ? [ficheFiltreUnite] : [] };
   }
 
   // silencieux = ne pas toucher au fil d'Ariane (utilise quand cette
@@ -9078,7 +9224,7 @@
 
   function selectionnerOptionFiche() {
     var selectedId = document.getElementById("product-option-select").value;
-    optionCourante = getOptionsFichePourArticle(articleCourant).options.find(function (option) {
+    optionCourante = getOptionsFichePourArticle(articleCourant, ficheFiltresOverride_()).options.find(function (option) {
       return String(option.ID) === String(selectedId);
     });
     rendreOptionFiche();
@@ -9182,7 +9328,7 @@
     var gallery = document.getElementById("product-thumbnails");
     gallery.innerHTML = "";
 
-    var fiche = getOptionsFichePourArticle(articleCourant);
+    var fiche = getOptionsFichePourArticle(articleCourant, ficheFiltresOverride_());
     // Séparation nette : miniatures « pour votre sélection » puis « autres variantes » (chacune avec son titre).
     var ensembles = fiche.groupes
       ? [["Pour votre sélection", fiche.groupes.correspondent], ["Autres variantes (hors de votre sélection)", fiche.groupes.autres]]
@@ -9864,7 +10010,7 @@
       // Avoir : sommes payees pour des articles en rupture, deduites
       // automatiquement de la prochaine commande (BACK_Avoirs.js).
       Number(account.avoir) > 0
-        ? '<p class="account-avoir"><i class="fa-solid fa-piggy-bank"></i> Avoir disponible : <strong>' + Number(account.avoir).toFixed(2) + ' €</strong> — déduit automatiquement de votre prochaine commande.</p>'
+        ? '<p class="account-avoir"><i class="fa-solid fa-piggy-bank"></i> Avoir disponible : <strong>' + Number(account.avoir).toFixed(2) + ' €</strong>, déduit automatiquement de votre prochaine commande.</p>'
         : ''
     );
     if (lastCmd) {
@@ -10333,9 +10479,9 @@
   // Dans chaque ensemble, celles en stock passent avant celles en rupture. Sans filtre, ou si tout (ou rien) ne correspond,
   // aucune séparation : liste d'origine. parDefaut = variante affichée à l'ouverture (jamais une variante hors sélection tant
   // qu'une variante de la sélection existe, même en rupture).
-  function getOptionsFichePourArticle(article) {
+  function getOptionsFichePourArticle(article, filtresOverride) {
     var options = getOptions(article);
-    var filters = getCurrentShopFilters();
+    var filters = filtresOverride || getCurrentShopFilters();
     var filtresActifs = filters.lieux.length > 0 || filters.unites.length > 0;
     var correspondent = [], autres = [];
     options.forEach(function (option) {
@@ -10366,7 +10512,7 @@
       champ.appendChild(avis);
     }
     var texte = "";
-    var fiche = articleCourant ? getOptionsFichePourArticle(articleCourant) : null;
+    var fiche = articleCourant ? getOptionsFichePourArticle(articleCourant, ficheFiltresOverride_()) : null;
     if (fiche && fiche.groupes && optionCourante) {
       var dansSelection = !!fiche.idsCorrespondent[String(optionCourante.ID)];
       var selectionToutEnRupture = fiche.groupes.correspondent.every(function (o) { return stockAchetable_(o) <= 0; });
@@ -11758,7 +11904,7 @@ function validerEtapeCoordonnees() {
     var estimation = estimerFraisMondialRelay();
     infosLivraison.fraisEstimes = estimation.prix || 0;
     infosLivraison.pointRelais = point;
-    infosLivraison.libelle = "Point Mondial Relay — " + point.nom + ", " + point.adresse + ", " + point.codePostal + " " + point.ville
+    infosLivraison.libelle = "Point Mondial Relay : " + point.nom + ", " + point.adresse + ", " + point.codePostal + " " + point.ville
       + " (frais de livraison estimés : " + formatPrix(infosLivraison.fraisEstimes) + " €)";
   }
 
@@ -11952,7 +12098,7 @@ function afficherRupturesPanier_(ruptures) {
     '  <i class="fa-solid fa-box-open"></i>',
     '  <p><strong>Certains articles ne sont plus disponibles</strong> depuis que vous avez rempli votre panier :</p>',
     '  <ul>' + ruptures.map(function (r) {
-      return '<li>' + escapeHtml(r.nom) + ' — ' + (Number(r.disponible) > 0
+      return '<li>' + escapeHtml(r.nom) + ' : ' + (Number(r.disponible) > 0
         ? 'plus que <strong>' + Number(r.disponible) + '</strong> (vous en demandiez ' + Number(r.demande) + ')'
         : '<strong>épuisé</strong>, retiré du panier') + '</li>';
     }).join("") + '</ul>',
@@ -13008,9 +13154,9 @@ function afficherErreurPaiement(message) {
     var puce = document.createElement("span");
     puce.id = "pv-puce-profil";
     puce.className = "pv-puce-profil";
-    puce.title = p.libelleRole + (p.surCommande ? " — commande possible au-delà du stock" : "");
+    puce.title = p.libelleRole + (p.surCommande ? " (commande possible au-delà du stock)" : "");
     puce.innerHTML = '<i class="fa-solid ' + (p.role === "tete" ? "fa-crown" : "fa-people-group") + '"></i><span>' +
-      escapeHtml([p.lieu, p.unite].filter(Boolean).join(" — ") || p.libelleRole) + '</span>';
+      escapeHtml([p.lieu, p.unite].filter(Boolean).join(" · ") || p.libelleRole) + '</span>';
     hote.insertBefore(puce, hote.firstChild);
   }
 
@@ -13041,11 +13187,11 @@ function afficherErreurPaiement(message) {
   // ---------------------------------------------------------------------------
   function pvBlocCommandePour_() {
     var p = pvClient.profil;
-    var unite = escapeHtml([p.lieu, p.unite].filter(Boolean).join(" — ") || "mon unité");
+    var unite = escapeHtml([p.lieu, p.unite].filter(Boolean).join(" · ") || "mon unité");
     return '<section class="pv-commande-pour" aria-label="Commande pour">' +
       '<h4><i class="fa-solid fa-people-group"></i> Cette commande est pour</h4>' +
       '<label class="pv-choix"><input type="radio" name="pv-pour" value="unite"' + (pvClient.pourUnite ? " checked" : "") + '>' +
-      '<span><strong>' + (p.role === "tete" ? "La Fédération — " : "Mon unité — ") + unite + '</strong><small>' + escapeHtml(p.libelleRole) +
+      '<span><strong>' + (p.role === "tete" ? "La Fédération : " : "Mon unité : ") + unite + '</strong><small>' + escapeHtml(p.libelleRole) +
       (p.livraisonOfferte ? " · livraison offerte par la Fédération" : "") + (p.virement ? " · virement possible" : "") + '</small></span></label>' +
       '<label class="pv-choix"><input type="radio" name="pv-pour" value="moi"' + (pvClient.pourUnite ? "" : " checked") + '>' +
       '<span><strong>Moi, à titre personnel</strong><small>Paiement en ligne, conditions habituelles</small></span></label>' +
@@ -13151,7 +13297,7 @@ function afficherErreurPaiement(message) {
       if (pvCommandeUniteActive_()) {
         var p = pvClient.profil;
         hote.insertAdjacentHTML("afterbegin", '<section class="checkout-recap-section pv-recap-unite"><div class="checkout-recap-heading"><h4><i class="fa-solid fa-people-group"></i> Commande pour</h4><button type="button" class="checkout-recap-edit" onclick="allerAEtapeCheckout(1)">Modifier</button></div><p>' +
-          escapeHtml((p.role === "tete" ? "Fédération — " : "Unité — ") + [p.lieu, p.unite].filter(Boolean).join(" — ")) +
+          escapeHtml((p.role === "tete" ? "Fédération : " : "Unité : ") + [p.lieu, p.unite].filter(Boolean).join(" · ")) +
           (offerte ? '<br><span class="pv-offert"><i class="fa-solid fa-gift"></i> Livraison offerte par la Fédération</span>' : '') + '</p></section>');
       }
       hote.insertAdjacentHTML("beforeend", pvBlocPaiement_());
@@ -13167,8 +13313,8 @@ function afficherErreurPaiement(message) {
     var paiementOrigine = demarrerPaiementCommande;
     demarrerPaiementCommande = function () {
       if (infosLivraison) {
-        infosLivraison.libelle = String(infosLivraison.libelle || "").replace(/\s*—\s*URGENTE$/, "");
-        if (pvClient.urgente) infosLivraison.libelle += " — URGENTE";
+        infosLivraison.libelle = String(infosLivraison.libelle || "").replace(/\s*\(URGENTE\)$/, "");
+        if (pvClient.urgente) infosLivraison.libelle += " (URGENTE)";
       }
       if (pvCommandeUniteActive_()) {
         infosLivraison.pv = { pourUnite: true, paiement: pvClient.profil.virement ? pvClient.paiement : "carte", urlPv: pvClient.urlPv, session: getSessionClient() };
@@ -13192,7 +13338,7 @@ function afficherErreurPaiement(message) {
     rendreZonePaiement([
       '<div class="checkout-payment-success pv-virement">',
       '  <i class="fa-solid fa-building-columns"></i>',
-      '  <h4>' + (response.differe ? 'Commande enregistrée — à régler sous ' + escapeHtml(String(i.delaiJours || 15)) + ' jours' : 'Commande enregistrée — virement à effectuer') + '</h4>',
+      '  <h4>' + (response.differe ? 'Commande enregistrée, à régler sous ' + escapeHtml(String(i.delaiJours || 15)) + ' jours' : 'Commande enregistrée, virement à effectuer') + '</h4>',
       '  <p>Référence : <strong>' + escapeHtml(response.reference || "") + '</strong> · Montant : <strong>' + escapeHtml(String(response.montant || "").replace(".", ",")) + ' €</strong></p>',
       '  <dl class="pv-rib">',
       '    <dt>Bénéficiaire</dt><dd>' + escapeHtml(i.titulaire || "") + '</dd>',
@@ -13216,7 +13362,7 @@ function afficherErreurPaiement(message) {
       if (!articleCourant || !optionCourante) return;
       var stockReel = getOptionStock(optionCourante);
       if (stockReel <= 0 && pvClient.profil && pvClient.profil.surCommande) {
-        document.getElementById("product-stock").innerHTML = '<span class="pv-sur-commande"><i class="fa-solid fa-industry"></i> Sur commande — fabriqué selon vos besoins</span>';
+        document.getElementById("product-stock").innerHTML = '<span class="pv-sur-commande"><i class="fa-solid fa-industry"></i> Sur commande (fabriqué selon vos besoins)</span>';
       }
       var ancien = document.getElementById("pv-lien-partenaire");
       if (ancien) ancien.remove();
@@ -13226,7 +13372,7 @@ function afficherErreurPaiement(message) {
       // Article épuisé ici : la pièce d'uniforme correspondante chez un partenaire.
       if (!lien && !pvArticleDisponible_(articleCourant)) {
         var ref = pvLienUniformePourArticle_(articleCourant.Nom);
-        if (ref) lien = { url: ref.lien, libelle: "Épuisé ici — voir chez " + ref.partenaire, exclusif: false };
+        if (ref) lien = { url: ref.lien, libelle: "Épuisé ici, voir chez " + ref.partenaire, exclusif: false };
       }
       if (bouton) bouton.hidden = !!(lien && lien.exclusif);
       if (champQuantite && champQuantite.closest(".product-field")) champQuantite.closest(".product-field").hidden = !!(lien && lien.exclusif);
@@ -13770,7 +13916,7 @@ function afficherErreurPaiement(message) {
       el.querySelector("input").checked = on;
       var absente = !!unitesAutorisees && !t.valeurs.some(function (v) { return unitesAutorisees[pvNormValeur_(v)]; });
       el.classList.toggle("est-absente-groupe", absente && !on);
-      el.title = absente ? (t.detail + " — absent du/des groupe(s) sélectionné(s) d'après les articles déjà étiquetés.") : t.detail;
+      el.title = absente ? (t.detail + " (absent du/des groupe(s) sélectionné(s) d'après les articles déjà étiquetés)") : t.detail;
     });
     document.querySelectorAll(".pv-tuile").forEach(function (el) { el.classList.toggle("est-grisee", auMoinsUne && !el.classList.contains("est-active")); });
     pvMajMenuUnite_();
@@ -14313,7 +14459,7 @@ function afficherErreurPaiement(message) {
     var encadre = "";
     if (piece.chezPartenaire) {
       var P = piece.partenaire;
-      var titre = !piece.articles.length ? "Chez " + P : (!piece.disponible ? "Épuisé ici — disponible chez " + P : "Aussi chez " + P);
+      var titre = !piece.articles.length ? "Chez " + P : (!piece.disponible ? "Épuisé ici, disponible chez " + P : "Aussi chez " + P);
       var texte = !piece.articles.length && piece.source === "partenaire" ? "Cette pièce ne se vend pas sur la boutique : commandez-la chez notre partenaire."
         : (piece.aTerme ? "La boutique écoule son stock ; ensuite, cette pièce se commandera chez " + P + "." : "");
       encadre = '<div class="pv-source est-partenaire"><i class="fa-solid fa-store"></i><div><strong>' + escapeHtml(titre) + '</strong>' +
@@ -14647,7 +14793,7 @@ function afficherErreurPaiement(message) {
     var label = document.createElement("label");
     label.className = "checkout-delivery-option";
     label.innerHTML = '<input type="radio" name="livraison" value="envoi-groupe">' +
-      '<span class="checkout-delivery-copy"><strong>Avec la revue Toujours — ' + escapeHtml(envoi.libelle) + '</strong>' +
+      '<span class="checkout-delivery-copy"><strong>Avec la revue Toujours : ' + escapeHtml(envoi.libelle) + '</strong>' +
       '<small>Livraison groupée, sans frais' + (limite ? ' · <span class="pv-prochain-envoi">commandez avant le ' + escapeHtml(limite) + '</span>' : '') + '</small></span>' +
       '<span class="checkout-delivery-price is-gold">Gratuit</span>';
     liste.insertBefore(label, liste.firstChild);

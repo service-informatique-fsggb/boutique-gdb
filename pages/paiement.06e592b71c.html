@@ -6787,12 +6787,12 @@
     function bandeauModeTest() {
       if (infos.commandeTest) {
         return '<p class="paiement-alerte-test"><i class="fa-solid fa-flask"></i> '
-          + 'COMMANDE DE TEST — aucun paiement ne sera encaissé, aucun stock n\'est décompté '
+          + 'COMMANDE DE TEST : aucun paiement ne sera encaissé, aucun stock n\'est décompté '
           + 'et le vendeur ne prépare rien.</p>';
       }
       if (!infos.modeTest) return "";
       return '<p class="paiement-alerte-test"><i class="fa-solid fa-triangle-exclamation"></i> '
-        + 'MODE TEST ACTIF — les commandes peuvent être validées sans paiement réel.</p>';
+        + 'MODE TEST ACTIF : les commandes peuvent être validées sans paiement réel.</p>';
     }
 
     // Adapte les phrases parlant de stock : une commande de test n'en a jamais
@@ -6872,7 +6872,7 @@
     function boutonTest() {
       if (!infos.modeTest || !infos.commandeTest || !infos.reference) return "";
       return '<div class="paiement-zone-test">'
-        + '<p><i class="fa-solid fa-flask"></i> Outil de test — aucun paiement réel</p>'
+        + '<p><i class="fa-solid fa-flask"></i> Outil de test (aucun paiement réel)</p>'
         + '<button type="button" class="paiement-bouton-test" onclick="validerSansPayer()">'
         + 'Valider cette commande comme payée</button></div>';
     }
