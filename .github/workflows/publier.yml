@@ -1,0 +1,58 @@
+# Publie le site ET un instantane des donnees de depart des pages /, /vendeur
+# et /admin (donnees/<page>.json) : elles s'affichent sans attendre Apps
+# Script. Fichier ecrit par construire.mjs.
+#
+# Quand ?
+#  - "repository_dispatch" : envoye par Apps Script DES QUE les donnees
+#    publiques changent (declencheur lireEtPublierInstantaneGithub,
+#    BACK_Github.js, propriete de script GITHUB_JETON) ;
+#  - passage periodique, en secours. Depot prive : chaque passage compte
+#    ~1 min du quota Actions (3000 min/mois sur le compte Pro). Le passage
+#    toutes les 20 min (~2200 min/mois) ne sert que tant qu'Apps Script ne
+#    previent pas GitHub : variable du depot DECLENCHEUR_GOOGLE = oui pour
+#    ne garder que le passage toutes les 6 h.
+name: Publier la boutique
+
+on:
+  push:
+    branches: [master]
+  repository_dispatch:
+    types: [donnees-modifiees]
+  schedule:
+    - cron: "*/20 * * * *"
+    - cron: "7 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publier:
+    # Un travail ecarte ici ne consomme rien du quota.
+    if: github.event_name != 'schedule' || github.event.schedule == '7 */6 * * *' || vars.DECLENCHEUR_GOOGLE != 'oui'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Instantane des donnees (API Apps Script)
+        run: node .github/instantane.mjs
+        env:
+          URL_SITE: ${{ steps.pages.outputs.base_url }}/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - id: deploiement
+        uses: actions/deploy-pages@v4

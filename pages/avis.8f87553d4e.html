@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script>
+  // Boutique ouverte par le chargeur anonyme (voir BACK_AppelsAnonymes.js) :
+  // la page n'est PAS servie par HtmlService, google.script.run n'existe donc
+  // pas. Ce remplacant offre la meme interface (withSuccessHandler,
+  // withFailureHandler, withUserObject, puis nomDeFonction(args...)) et envoie
+  // chaque appel a doPost SANS cookie : aucun compte Google n'intervient.
+  // Insere par le serveur en tete de page, avant tout autre script.
+  (function () {
+    if (typeof google !== "undefined" && google.script && google.script.run) return;
+    var URL_EXEC = "https://script.google.com/macros/s/AKfycbwW5GeOkiFxzGFXulOqIjNqGaZEMEk8QnHiHujMLhS59MN09ECAXTZITMmCuFcn3aLD/exec";
+
+    function appeler(nom, args, etat) {
+      var succes = etat.withSuccessHandler;
+      var echec = etat.withFailureHandler || function (err) { if (window.console) console.error(err); };
+      var objet = etat.withUserObject;
+      fetch(URL_EXEC, {
+        method: "POST",
+        credentials: "omit",
+        // text/plain : requete « simple », sans verification prealable (CORS)
+        // qu'Apps Script ne sait pas traiter.
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ __appelBoutique: nom, args: Array.prototype.slice.call(args) })
+      })
+        .then(function (r) {
+          if (!r.ok) throw new Error("Le serveur de la boutique ne répond pas (" + r.status + ").");
+          return r.json();
+        })
+        .then(function (reponse) {
+          if (reponse && reponse.ok) { if (succes) succes(reponse.valeur, objet); }
+          else echec(new Error(reponse && reponse.erreur || "Erreur inconnue du serveur."), objet);
+        }, function (err) {
+          echec(err instanceof Error ? err : new Error(String(err)), objet);
+        });
+    }
+
+    function relais(etat) {
+      return new Proxy({}, {
+        get: function (_, nom) {
+          if (nom === "withSuccessHandler" || nom === "withFailureHandler" || nom === "withUserObject") {
+            return function (valeur) {
+              var copie = {};
+              Object.keys(etat).forEach(function (k) { copie[k] = etat[k]; });
+              copie[nom] = valeur;
+              return relais(copie);
+            };
+          }
+          if (typeof nom !== "string") return undefined;
+          return function () { appeler(nom, arguments, etat); };
+        }
+      });
+    }
+
+    window.google = window.google || {};
+    window.google.script = window.google.script || {};
+    window.google.script.run = relais({});
+  })();
+</script>
+
+  <script>
+  /* ===================== Stockage du navigateur =====================
+     Inclus EN PREMIER dans chaque page, avant tout autre script.
+
+     Les pages Apps Script tournent dans une iframe de googleusercontent.com,
+     c'est-a-dire en contexte TIERS. Un navigateur qui bloque les cookies
+     tiers (reglage de Chrome ou d'Edge, protection contre le pistage
+     « stricte », navigation privee, profil d'entreprise...) interdit alors
+     localStorage, sessionStorage et IndexedDB : la simple LECTURE de
+     window.localStorage leve une SecurityError. C'etait la cause des pages
+     qui « plantaient selon le navigateur » : la connexion vendeur echouait
+     sans message (le jeton ne pouvait pas etre memorise), le panier ne se
+     gardait pas...
+
+     Ici : si le stockage est refuse, localStorage et sessionStorage sont
+     remplaces par une memoire de meme interface, valable le temps de la
+     page. Tout le reste du code continue de fonctionner a l'identique ; on
+     perd seulement la memorisation d'une visite a l'autre dans ces
+     navigateurs-la.
+     ================================================================== */
+  (function () {
+    function memoire() {
+      var d = {};
+      return {
+        getItem: function (k) { k = String(k); return Object.prototype.hasOwnProperty.call(d, k) ? d[k] : null; },
+        setItem: function (k, v) { d[String(k)] = String(v); },
+        removeItem: function (k) { delete d[String(k)]; },
+        clear: function () { d = {}; },
+        key: function (i) { var c = Object.keys(d); return i < c.length ? c[i] : null; },
+        get length() { return Object.keys(d).length; }
+      };
+    }
+    window.STOCKAGE_NAVIGATEUR_BLOQUE = false;
+    ["localStorage", "sessionStorage"].forEach(function (nom) {
+      try {
+        var s = window[nom], essai = "__essai_stockage__";
+        s.setItem(essai, "1");
+        s.removeItem(essai);
+        return;
+      } catch (e) { /* refuse : remplace ci-dessous */ }
+      window.STOCKAGE_NAVIGATEUR_BLOQUE = true;
+      try { Object.defineProperty(window, nom, { value: memoire(), configurable: true, writable: true }); } catch (e2) { /* tres ancien navigateur : tant pis */ }
+    });
+  })();
+
+  /* Cache PERSISTANT pour les gros contenus (dessins d'uniforme...) :
+     IndexedDB, asynchrone, sans la limite de 5 Mo de localStorage. Si
+     IndexedDB est refuse, une simple memoire le temps de la page.
+       cacheNavigateur.lire(cle, function (valeur) {...})   (null si absent)
+       cacheNavigateur.ecrire(cle, valeur)                  (sans retour)  */
+  window.cacheNavigateur = (function () {
+    var memoire = {}, base = null, enAttente = [], echec = false;
+    function ouvrir(suite) {
+      if (base || echec) { suite(); return; }
+      enAttente.push(suite);
+      if (enAttente.length > 1) return;
+      function fin() { var l = enAttente; enAttente = []; l.forEach(function (f) { f(); }); }
+      try {
+        var req = window.indexedDB.open("boutique_gdb_cache", 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore("cles"); };
+        req.onsuccess = function () { base = req.result; fin(); };
+        req.onerror = req.onblocked = function () { echec = true; fin(); };
+      } catch (e) { echec = true; fin(); }
+    }
+    return {
+      lire: function (cle, rappel) {
+        if (Object.prototype.hasOwnProperty.call(memoire, cle)) { rappel(memoire[cle]); return; }
+        ouvrir(function () {
+          if (!base) { rappel(null); return; }
+          try {
+            var req = base.transaction("cles", "readonly").objectStore("cles").get(cle);
+            req.onsuccess = function () { var v = req.result === undefined ? null : req.result; if (v !== null) memoire[cle] = v; rappel(v); };
+            req.onerror = function () { rappel(null); };
+          } catch (e) { rappel(null); }
+        });
+      },
+      ecrire: function (cle, valeur) {
+        memoire[cle] = valeur;
+        ouvrir(function () {
+          if (!base) return;
+          try { base.transaction("cles", "readwrite").objectStore("cles").put(valeur, cle); } catch (e) { /* quota plein : la memoire suffit */ }
+        });
+      }
+    };
+  })();
+
+  // Bouton « Se connecter avec Google » (même rendu partout). L'adresse vient du serveur (getConfigConnexionGoogle) : navigation
+  // vers Google dans la fenêtre entière (target _top), retour sur la boutique déjà connecté.
+  function gdbBoutonGoogleHtml_(url, texte) {
+    return '<a class="gdb-bouton-google" target="_top" rel="noopener" href="' + String(url).replace(/"/g, "&quot;") + '">' +
+      '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.5 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>' +
+      '<span>' + (texte || "Se connecter avec Google") + '</span></a>';
+  }
+
+  // Page servie par Apps Script lui-même (adresse « …googleusercontent.com ») : l'origine n'est pas déclarable chez Google ;
+  // sur le domaine de la boutique (boutique.fsggb.fr) elle l'est.
+  function gdbDansBacASableGoogle_() { return true; }   // la connexion Google passe TOUJOURS par la redirection (bouton + lien), quelle que soit l'adresse de la page
+
+  // Bouton Google « officiel » (Google Identity Services) : sans secret, même ID que les autres applications. surJeton(jetonIdentité).
+  // auto = true : connexion AUTOMATIQUE si le navigateur n'a qu'un compte Google déjà autorisé pour cette application (Google One Tap) ;
+  // s'il y en a plusieurs, Google propose le choix ; le bouton reste affiché dans tous les cas.
+  function gdbBoutonGis_(hote, clientId, surJeton, auto) {
+    if (!document.querySelector('script[src*="accounts.google.com/gsi/client"]')) {
+      var sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true; document.head.appendChild(sc);
+    }
+    var essais = 0, t = setInterval(function () {
+      essais++;
+      if (window.google && window.google.accounts && window.google.accounts.id) {
+        clearInterval(t);
+        try {
+          window.google.accounts.id.initialize({ client_id: clientId, auto_select: !!auto, cancel_on_tap_outside: false, use_fedcm_for_prompt: true, callback: function (r) { if (r && r.credential) surJeton(r.credential); } });
+          window.google.accounts.id.renderButton(hote, { theme: "outline", size: "large", width: 280, text: "signin_with", locale: "fr" });
+          hote.hidden = false;
+          if (auto) { try { window.google.accounts.id.prompt(); } catch (e) { /* le bouton reste disponible */ } }
+        } catch (e) { hote.hidden = true; }
+      } else if (essais > 25) clearInterval(t);
+    }, 200);
+  }
+
+  // Bouton Google AFFICHÉ TOUT DE SUITE (sans attendre le serveur). L'adresse de Google est demandée en arrière-plan puis posée dans un VRAI lien
+  // (target _top : seule navigation autorisée depuis une page Apps Script, un window.top.location par script est bloqué).
+  function gdbBoutonGoogleInstantane_(hote, role, texte) {
+    if (!hote) return;
+    var pret = false, attente = false;
+    hote.innerHTML = gdbBoutonGoogleHtml_("#", texte || "Se connecter avec Google");
+    hote.hidden = false;
+    var lien = hote.querySelector("a"), etiquette = lien.querySelector("span");
+    lien.addEventListener("click", function (ev) {
+      if (pret) return;                 // lien réel : le navigateur ouvre Google dans la fenêtre entière
+      ev.preventDefault();
+      attente = true;
+      etiquette.textContent = "Ouverture de Google…";
+    });
+    google.script.run.withSuccessHandler(function (u) {
+      lien.href = u; lien.target = "_top"; pret = true;
+      if (attente) lien.click();
+    }).withFailureHandler(function (e) {
+      etiquette.textContent = "Connexion Google indisponible : " + String((e && e.message) || e).replace(/^Error:\s*/, "");
+    }).urlConnexionGoogle(role);
+  }
+
+  // Choisit le bon moyen : GIS sur le domaine de la boutique, lien (flux avec secret) dans une page Apps Script, rien sinon.
+  function gdbAfficherConnexionGoogle_(hote, config, role, surJeton, auto) {
+    if (!hote) return;
+    if (gdbDansBacASableGoogle_() && !(config && config.gisBacASable)) { gdbBoutonGoogleInstantane_(hote, role); return; }
+    if (config && config.clientId) gdbBoutonGis_(hote, config.clientId, surJeton, auto);
+  }
+
+  /* ===================== Navigation par adresse (#route) =====================
+     Une page Apps Script tourne dans un cadre isole : window.location.hash est inutilisable. Seules
+     google.script.history (push / replace / setChangeHandler) et google.script.url.getLocation fonctionnent, et
+     seulement dans l'application deployee (/exec, /dev). Tout est donc dans des try/catch : ailleurs, rien ne casse.
+     Chaque interface (client, vendeur, administration) dit OU elle est (suivre(route)) et sait y aller (ecouter(fn)).
+     Une route est du texte sans '#', segments separes par « / » et encodes (ex. "rayon/Insignes", "produit/Bande%20de%20groupe").
+     Route vide = accueil. Pendant une restauration (retour arriere, lien direct), rien n'est empile : pas de boucle. */
+  window.gdbNav_ = (function () {
+    var courant = "", gele = 0, minuteur = null;
+    function hist() { try { return google.script.history; } catch (e) { return null; } }
+    function nettoyer(r) { return String(r == null ? "" : r).replace(/^#/, ""); }
+    function geler(ms) { gele++; window.setTimeout(function () { gele = Math.max(0, gele - 1); }, ms || 500); }
+    return {
+      // Nouvelle position : une entree d'historique si la route a change (et si on n'est pas en train de restaurer).
+      suivre: function (route) {
+        route = nettoyer(route);
+        if (gele || route === courant) return;
+        courant = route;
+        var h = hist(); if (!h) return;
+        try { h.push({ r: route }, null, route); } catch (e) { /* hors application deployee */ }
+      },
+      // Remplace l'entree courante sans en creer (normalisation apres une restauration).
+      remplacer: function (route) {
+        route = nettoyer(route); courant = route;
+        var h = hist(); if (!h) return;
+        try { h.replace({ r: route }, null, route); } catch (e) { /* hors application deployee */ }
+      },
+      // Precedent / Suivant du navigateur : fn(route) ouvre l'endroit demande ; rien n'est empile pendant ce temps.
+      ecouter: function (fn) {
+        var h = hist(); if (!h) return;
+        try {
+          h.setChangeHandler(function (e) {
+            var r = e && e.state && typeof e.state.r === "string" ? e.state.r : nettoyer(e && e.location && e.location.hash);
+            if (r === courant) return;
+            courant = r; geler(600);
+            try { fn(r); } catch (err) { if (window.console) console.warn("Navigation : ouverture impossible", r, err); }
+          });
+        } catch (e) { /* hors application deployee */ }
+      },
+      // Adresse ouverte (lien direct, F5) : cb(route) une seule fois ; route vide si rien.
+      lireInitiale: function (cb) {
+        var fait = false, fin = function (r) { if (fait) return; fait = true; cb(nettoyer(r)); };
+        try { google.script.url.getLocation(function (loc) { fin(loc && loc.hash); }); window.setTimeout(function () { fin(""); }, 1500); }
+        catch (e) { fin(""); }
+      },
+      // Ouvre une route lue au chargement SANS l'empiler, puis fixe l'adresse.
+      restaurer: function (route, ouvrir) {
+        route = nettoyer(route); if (!route) return;
+        geler(900); courant = route;
+        try { ouvrir(route); } catch (e) { if (window.console) console.warn("Navigation : route inconnue", route, e); }
+        window.setTimeout(function () { gdbNav_.remplacer(route); }, 950);
+      },
+      // Decoupe « type/arg1/arg2 » en { type, args[] } (segments decodes).
+      analyser: function (route) {
+        var p = nettoyer(route).split("/");
+        return { type: p[0] || "", args: p.slice(1).map(function (s) { try { return decodeURIComponent(s); } catch (e) { return s; } }) };
+      },
+      enc: function (s) { return encodeURIComponent(String(s == null ? "" : s)); },
+      route: function () { return courant; }
+    };
+  })();
+
+  /* ===================== Tutoriels vidéo (lecteur à chapitres) =====================
+     gdbTutoriel_("client" | "vendeur" | "admin") ouvre une fenêtre avec la vidéo et la liste de ses chapitres (un clic = on s'y rend).
+     Les vidéos sont DANS la boutique (IMG_Tutoriels.html, données fictives, aucune donnée réelle) : getTutorielVideo(cle) les renvoie
+     en base64 ; le navigateur les lit depuis un Blob. Produites par developpement/tutoriels/ (tout.mjs puis integrer.mjs). */
+  window.gdbTutoriel_ = function (cle) {
+    if (document.getElementById("gdb-tuto")) return;
+    var fond = document.createElement("div");
+    fond.id = "gdb-tuto"; fond.className = "gdb-tuto-fond";
+    fond.innerHTML = '<div class="gdb-tuto-carte" role="dialog" aria-modal="true" aria-labelledby="gdb-tuto-titre">' +
+      '<header class="gdb-tuto-entete"><h2 id="gdb-tuto-titre">Tutoriel vidéo</h2><button type="button" class="gdb-tuto-fermer" aria-label="Fermer">&times;</button></header>' +
+      '<div class="gdb-tuto-corps"><div class="gdb-tuto-lecteur"><p class="gdb-tuto-attente">Chargement de la vidéo…</p></div>' +
+      '<nav class="gdb-tuto-chapitres" aria-label="Chapitres"><p class="gdb-tuto-chapitres-titre">Chapitres</p><ol></ol></nav></div></div>';
+    document.body.appendChild(fond);
+    var urlVideo = "";
+    function fermer() { try { document.removeEventListener("keydown", surTouche, true); } catch (e) {} if (urlVideo) { try { URL.revokeObjectURL(urlVideo); } catch (e) {} } fond.remove(); }
+    function surTouche(e) { if (e.key === "Escape") { e.stopPropagation(); fermer(); } }
+    document.addEventListener("keydown", surTouche, true);
+    fond.querySelector(".gdb-tuto-fermer").addEventListener("click", fermer);
+    fond.addEventListener("click", function (e) { if (e.target === fond) fermer(); });
+    function erreur(texte) { var p = fond.querySelector(".gdb-tuto-attente"); if (p) p.textContent = texte; }
+    if (typeof google === "undefined" || !google.script || !google.script.run) { erreur("La vidéo n'est disponible que dans la boutique en ligne."); return; }
+    google.script.run.withSuccessHandler(function (r) {
+      if (!r || !r.base64) { erreur("Ce tutoriel n'est pas encore disponible."); return; }
+      try {
+        var bin = atob(r.base64), octets = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+        urlVideo = URL.createObjectURL(new Blob([octets], { type: "video/mp4" }));
+      } catch (e) { erreur("La vidéo n'a pas pu être lue."); return; }
+      fond.querySelector("#gdb-tuto-titre").textContent = r.titre || "Tutoriel vidéo";
+      var zone = fond.querySelector(".gdb-tuto-lecteur");
+      zone.innerHTML = '<video controls playsinline preload="metadata"></video>';
+      var video = zone.querySelector("video");
+      video.src = urlVideo;
+      var liste = fond.querySelector(".gdb-tuto-chapitres ol");
+      var chapitres = r.chapitres || [];
+      function fmt(s) { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+      liste.innerHTML = chapitres.map(function (c, i) {
+        return '<li><button type="button" data-i="' + i + '"><span class="gdb-tuto-num">' + (i + 1) + '</span><span class="gdb-tuto-nom"></span><span class="gdb-tuto-temps">' + fmt(c.debut) + '</span></button></li>';
+      }).join("");
+      liste.querySelectorAll("button").forEach(function (b) {
+        b.querySelector(".gdb-tuto-nom").textContent = chapitres[Number(b.getAttribute("data-i"))].titre;
+        b.addEventListener("click", function () { video.currentTime = chapitres[Number(b.getAttribute("data-i"))].debut + 0.05; video.play(); });
+      });
+      function marquer() {
+        var actif = 0;
+        chapitres.forEach(function (c, i) { if (video.currentTime >= c.debut - 0.1) actif = i; });
+        liste.querySelectorAll("button").forEach(function (b, i) { b.classList.toggle("is-actif", i === actif); });
+      }
+      video.addEventListener("timeupdate", marquer);
+      marquer();
+    }).withFailureHandler(function () { erreur("Impossible de charger la vidéo."); }).getTutorielVideo(cle);
+  };
+</script>
+
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <script>
+    window.AVIS_BOOTSTRAP = __BOOTSTRAP_JSON__;
+  </script>
+  <style>
+    :root {
+      --blue: #000761;
+      --gold: #c8a24a;
+      --sand: #efe3c4;
+      --line: #d9dbea;
+      --muted: #676b8f;
+      --white: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--blue);
+      background: radial-gradient(circle at top right, rgba(239, 227, 196, .8), transparent 31rem), #f7f8ff;
+      font-family: Georgia, serif;
+    }
+    .avis-shell {
+      width: min(640px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 32px 0 60px;
+    }
+    .avis-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 22px;
+      margin-bottom: 24px;
+      color: var(--white);
+      background: var(--blue);
+      border-radius: 14px;
+    }
+    .avis-header h1 { margin: 0; font-size: 20px; }
+    .avis-header p { margin: 2px 0 0; color: var(--sand); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+    .avis-card {
+      padding: 20px;
+      margin-bottom: 16px;
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0, 7, 97, .06);
+    }
+    .avis-item {
+      display: flex;
+      gap: 14px;
+      padding: 16px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .avis-item:last-child { border-bottom: none; }
+    .avis-item img {
+      width: 64px;
+      height: 64px;
+      flex-shrink: 0;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--sand);
+    }
+    .avis-item-body { flex: 1; min-width: 0; }
+    .avis-item-body strong { display: block; color: var(--blue); font-size: 15px; }
+    .avis-item-body small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+    .avis-stars {
+      display: inline-flex;
+      flex-direction: row-reverse;
+      gap: 4px;
+      font-size: 24px;
+    }
+    .avis-stars input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .avis-stars label {
+      color: #d9dbea;
+      cursor: pointer;
+      transition: color .15s ease;
+    }
+    .avis-stars input:checked ~ label,
+    .avis-stars label:hover,
+    .avis-stars label:hover ~ label {
+      color: var(--gold);
+    }
+    .avis-item textarea {
+      display: block;
+      width: 100%;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      font: 13px Georgia, serif;
+      color: var(--blue);
+      resize: vertical;
+      min-height: 44px;
+    }
+    /* Bloc livraison : meme structure qu'un article, mais nettement detache —
+       il ne porte pas sur un produit mais sur la commande entiere. Couleurs
+       reprises des variables existantes, aucune teinte nouvelle. */
+    .avis-livraison {
+      margin-top: 6px;
+      padding-top: 18px;
+      border-top: 2px solid var(--line);
+    }
+    .avis-livraison .avis-item-body > strong { color: var(--blue); }
+    .avis-date-label {
+      display: block;
+      margin: 12px 0 5px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .avis-date-input {
+      width: 100%;
+      padding: 9px 11px;
+      color: var(--blue);
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-family: Georgia, serif;
+      font-size: 14px;
+    }
+    .avis-date-input:focus {
+      outline: none;
+      border-color: var(--gold);
+    }
+    .avis-duree {
+      margin: 7px 0 0;
+      min-height: 17px;
+      color: var(--gold);
+      font-size: 13px;
+      font-weight: bold;
+    }
+    .avis-existant {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: #f0fdf4;
+      border: 1px solid #c8e6c9;
+      border-radius: 7px;
+      color: #2e7d32;
+      font-size: 13px;
+    }
+    .avis-submit {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 48px;
+      color: var(--white);
+      background: var(--blue);
+      border: none;
+      border-radius: 8px;
+      font: bold 15px Georgia, serif;
+      cursor: pointer;
+    }
+    .avis-submit:hover { background: #1323a6; }
+    .avis-submit:disabled { opacity: .55; cursor: not-allowed; }
+    .avis-message {
+      margin-top: 14px;
+      text-align: center;
+      font-weight: bold;
+      color: var(--blue);
+    }
+    .avis-invalid {
+      text-align: center;
+      padding: 30px 20px;
+      color: var(--muted);
+    }
+    .avis-invalid i { font-size: 32px; color: var(--gold); margin-bottom: 10px; display: block; }
+    .avis-thanks {
+      text-align: center;
+      padding: 30px 20px;
+    }
+    .avis-thanks i { font-size: 40px; color: #2e7d32; margin-bottom: 12px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="avis-shell">
+    <header class="avis-header">
+      <img src="https://drive.google.com/thumbnail?id=1FR8lKfSS-20CdkOoz4Sof3axGMiInerq&sz=w120" alt="" style="width:44px;height:44px;object-fit:contain;">
+      <div>
+        <p>Boutique GDB</p>
+        <h1>Votre avis compte</h1>
+      </div>
+    </header>
+
+    <div id="avis-content"></div>
+  </div>
+
+  <script>
+    var bootstrap = window.AVIS_BOOTSTRAP || { valide: false };
+
+    function escapeHtml(value) {
+      return String(value === null || value === undefined ? "" : value)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function rendre() {
+      var host = document.getElementById("avis-content");
+      if (!bootstrap.valide) {
+        host.innerHTML = '<div class="avis-card avis-invalid"><i class="fa-solid fa-circle-exclamation"></i><p>Ce lien n\'est plus valide. Si vous pensez qu\'il s\'agit d\'une erreur, contactez boutique@fsggb.fr.</p></div>';
+        return;
+      }
+
+      var lignes = bootstrap.lignes || [];
+      var itemsHtml = lignes.map(function (ligne, index) {
+        if (ligne.avisExistant) {
+          return [
+            '<div class="avis-item">',
+            ligne.image ? '<img src="' + escapeHtml(ligne.image) + '" alt="">' : '',
+            '<div class="avis-item-body">',
+            '<strong>' + escapeHtml(ligne.nom) + '</strong>',
+            ligne.option ? '<small>' + escapeHtml(ligne.option) + '</small>' : '',
+            '<div class="avis-existant"><i class="fa-solid fa-circle-check"></i> Merci, vous avez déjà donné votre avis (' + '★'.repeat(ligne.avisExistant.note) + '☆'.repeat(5 - ligne.avisExistant.note) + ')</div>',
+            '</div>',
+            '</div>'
+          ].join("");
+        }
+        var stars = [5, 4, 3, 2, 1].map(function (n) {
+          return '<input type="radio" name="note-' + index + '" id="star-' + index + '-' + n + '" value="' + n + '"><label for="star-' + index + '-' + n + '"><i class="fa-solid fa-star"></i></label>';
+        }).join("");
+        return [
+          '<div class="avis-item" data-article-id="' + escapeHtml(ligne.id) + '" data-index="' + index + '">',
+          ligne.image ? '<img src="' + escapeHtml(ligne.image) + '" alt="">' : '',
+          '<div class="avis-item-body">',
+          '<strong>' + escapeHtml(ligne.nom) + '</strong>',
+          ligne.option ? '<small>' + escapeHtml(ligne.option) + '</small>' : '',
+          '<div class="avis-stars">' + stars + '</div>',
+          '<textarea placeholder="Un commentaire (facultatif)..." maxlength="500"></textarea>',
+          '</div>',
+          '</div>'
+        ].join("");
+      }).join("");
+
+      host.innerHTML = [
+        '<div class="avis-card">',
+        (bootstrap.prenom ? '<p style="margin:0 0 14px;">Bonjour ' + escapeHtml(bootstrap.prenom) + ', comment avez-vous trouvé vos articles ?</p>' : ''),
+        itemsHtml,
+        blocLivraison(),
+        '<button type="button" class="avis-submit" id="avis-submit-btn"><i class="fa-solid fa-paper-plane"></i> Envoyer mon avis</button>',
+        '<p class="avis-message" id="avis-message"></p>',
+        '</div>'
+      ].join("");
+
+      var bouton = document.getElementById("avis-submit-btn");
+      if (bouton) bouton.addEventListener("click", envoyerAvis);
+      brancherDureeLivraison();
+    }
+
+    // Avis sur la LIVRAISON, distinct des articles : il porte sur la commande
+    // entiere. On demande la DATE DE RÉCEPTION et non un nombre de jours — le
+    // client se souvient du jour où le colis est arrivé, beaucoup moins du
+    // temps que ça a pris. Le serveur calcule la durée à partir de la date de
+    // commande, qu'il connaît déjà.
+    function blocLivraison() {
+      if (bootstrap.avisLivraisonExistant) {
+        var deja = bootstrap.avisLivraisonExistant;
+        return [
+          '<div class="avis-item avis-livraison">',
+          '<div class="avis-item-body">',
+          '<strong><i class="fa-solid fa-truck-fast"></i> La livraison</strong>',
+          '<div class="avis-existant"><i class="fa-solid fa-circle-check"></i> Merci, vous avez déjà noté la livraison (',
+          '★'.repeat(deja.note) + '☆'.repeat(5 - deja.note),
+          deja.dureeJours !== "" && deja.dureeJours !== null ? ' · reçue en ' + escapeHtml(deja.dureeJours) + ' jour' + (deja.dureeJours > 1 ? 's' : '') : '',
+          ')</div>',
+          '</div>',
+          '</div>'
+        ].join("");
+      }
+
+      var stars = [5, 4, 3, 2, 1].map(function (n) {
+        return '<input type="radio" name="note-livraison" id="star-liv-' + n + '" value="' + n + '">'
+          + '<label for="star-liv-' + n + '"><i class="fa-solid fa-star"></i></label>';
+      }).join("");
+
+      return [
+        '<div class="avis-item avis-livraison" id="avis-livraison-bloc">',
+        '<div class="avis-item-body">',
+        '<strong><i class="fa-solid fa-truck-fast"></i> La livraison</strong>',
+        '<small>Rapidité, état du colis, emballage…</small>',
+        '<div class="avis-stars">' + stars + '</div>',
+        '<label class="avis-date-label" for="avis-date-reception">Quand avez-vous reçu votre commande&nbsp;?</label>',
+        '<input type="date" id="avis-date-reception" class="avis-date-input"',
+        bootstrap.dateCommandeIso ? ' min="' + escapeHtml(bootstrap.dateCommandeIso) + '"' : '',
+        bootstrap.aujourdHuiIso ? ' max="' + escapeHtml(bootstrap.aujourdHuiIso) + '"' : '',
+        '>',
+        '<p class="avis-duree" id="avis-duree"></p>',
+        '<textarea placeholder="Un commentaire sur la livraison (facultatif)..." maxlength="500"></textarea>',
+        '</div>',
+        '</div>'
+      ].join("");
+    }
+
+    // Retour immédiat sur le délai : le client voit le nombre de jours que sa
+    // saisie représente et peut se corriger s'il s'est trompé de date.
+    function brancherDureeLivraison() {
+      var champ = document.getElementById("avis-date-reception");
+      var affichage = document.getElementById("avis-duree");
+      if (!champ || !affichage || !bootstrap.dateCommandeIso) return;
+
+      champ.addEventListener("change", function () {
+        if (!champ.value) { affichage.textContent = ""; return; }
+        var depart = new Date(bootstrap.dateCommandeIso + "T00:00:00");
+        var arrivee = new Date(champ.value + "T00:00:00");
+        var jours = Math.round((arrivee - depart) / 86400000);
+        if (isNaN(jours) || jours < 0) { affichage.textContent = ""; return; }
+        affichage.textContent = jours === 0
+          ? "Reçue le jour même de la commande."
+          : "Reçue en " + jours + " jour" + (jours > 1 ? "s" : "") + " après la commande.";
+      });
+    }
+
+    function lireAvisLivraison() {
+      var bloc = document.getElementById("avis-livraison-bloc");
+      if (!bloc) return null;
+      var checked = bloc.querySelector('input[name="note-livraison"]:checked');
+      if (!checked) return null; // la note est obligatoire, la date ne l'est pas
+      var champDate = document.getElementById("avis-date-reception");
+      return {
+        note: Number(checked.value),
+        dateReception: (champDate && champDate.value) || "",
+        commentaire: (bloc.querySelector("textarea") || {}).value || ""
+      };
+    }
+
+    function envoyerAvis() {
+      var items = document.querySelectorAll(".avis-item[data-article-id]");
+      var avisParArticle = [];
+      items.forEach(function (item) {
+        var index = item.getAttribute("data-index");
+        var checked = item.querySelector('input[name="note-' + index + '"]:checked');
+        if (!checked) return;
+        avisParArticle.push({
+          id: item.getAttribute("data-article-id"),
+          note: Number(checked.value),
+          commentaire: (item.querySelector("textarea") || {}).value || ""
+        });
+      });
+
+      var avisLivraison = lireAvisLivraison();
+
+      if (!avisParArticle.length && !avisLivraison) {
+        document.getElementById("avis-message").textContent = "Choisissez au moins une note pour continuer.";
+        return;
+      }
+
+      var bouton = document.getElementById("avis-submit-btn");
+      bouton.disabled = true;
+      bouton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Envoi…';
+
+      google.script.run
+        .withSuccessHandler(function (resultat) {
+          if (resultat && resultat.success) {
+            document.getElementById("avis-content").innerHTML = '<div class="avis-card avis-thanks"><i class="fa-solid fa-heart"></i><h2>Merci pour votre avis !</h2><p>Il aide toute la fédération à mieux choisir ses articles.</p></div>';
+          } else {
+            document.getElementById("avis-message").textContent = (resultat && resultat.error) || "Une erreur s'est produite.";
+            bouton.disabled = false;
+            bouton.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Envoyer mon avis';
+          }
+        })
+        .withFailureHandler(function (error) {
+          document.getElementById("avis-message").textContent = (error && error.message) || "Une erreur s'est produite.";
+          bouton.disabled = false;
+          bouton.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Envoyer mon avis';
+        })
+        .soumettreAvis(bootstrap.reference, bootstrap.token, avisParArticle, avisLivraison);
+    }
+
+    rendre();
+  </script>
+</body>
+</html>
