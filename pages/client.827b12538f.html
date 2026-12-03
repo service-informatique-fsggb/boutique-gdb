@@ -7865,6 +7865,13 @@
   var articles = [];
   var articleCourant = null;
   var optionCourante = null;
+  // Filtre Groupe / Unité local à la fiche produit courante (articles à très
+  // nombreuses variantes étiquetées, ex. « Bande de Groupe / Unité ») :
+  // voir detecterGroupeUniteArticle_. Indépendant des cases à cocher du
+  // catalogue (lieu-checkboxes / unite-checkboxes), qu'il ne modifie jamais.
+  var ficheStructureGroupeUnite = null;
+  var ficheFiltreGroupe = null;
+  var ficheFiltreUnite = null;
   var SHOP_CART_STORAGE_KEY = "boutiqueGdbPanier";
   var SHOP_EMAIL_STORAGE_KEY = "boutiqueGdbVerifiedEmail";
   // Jeton de session signe par le serveur (voir creerSessionClient_) : c'est
