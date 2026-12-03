@@ -5660,7 +5660,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
       jauge.appendChild(barre);
       corps.appendChild(jauge);
       corps.appendChild(el('p', 'admin-announcement-hint', s.pourcentPlafond + ' % du plafond (' + formaterJetonsAdmin(s.jetons) + ' / ' + formaterJetonsAdmin(s.plafond) + ')' +
-        (s.pourcentPlafond >= 100 ? ' — ChatGDB est arrêté jusqu’au mois prochain ou jusqu’au relèvement du plafond.' : (s.projectionJetons > s.plafond ? ' — au rythme actuel, le plafond sera atteint avant la fin du mois.' : ''))));
+        (s.pourcentPlafond >= 100 ? ' : ChatGDB est arrêté jusqu’au mois prochain ou jusqu’au relèvement du plafond.' : (s.projectionJetons > s.plafond ? ' : au rythme actuel, le plafond sera atteint avant la fin du mois.' : ''))));
     } else {
       corps.appendChild(el('p', 'admin-announcement-hint', 'Aucun plafond défini. Au rythme actuel : ≈ ' + formaterJetonsAdmin(s.projectionJetons) + ' jetons en fin de mois.'));
     }
@@ -5679,12 +5679,12 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
     if (s.parModele.length) {
       corps.appendChild(el('h3', 'admin-conso-titre', 'Par modèle'));
       s.parModele.forEach(function (m) {
-        corps.appendChild(el('p', 'admin-conso-ligne', m.modele + ' — ' + m.appels + ' question(s), ' + formaterJetonsAdmin(m.entree + m.sortie) + ' jetons, ' + formaterDollars(m.cout)));
+        corps.appendChild(el('p', 'admin-conso-ligne', m.modele + ' : ' + m.appels + ' question(s), ' + formaterJetonsAdmin(m.entree + m.sortie) + ' jetons, ' + formaterDollars(m.cout)));
       });
     }
     corps.appendChild(el('h3', 'admin-conso-titre', 'Historique'));
     s.historique.forEach(function (m) {
-      corps.appendChild(el('p', 'admin-conso-ligne', m.libelle + ' — ' + m.appels + ' question(s), ' + formaterJetonsAdmin(m.entree + m.sortie) + ' jetons, ' + formaterDollars(m.cout)));
+      corps.appendChild(el('p', 'admin-conso-ligne', m.libelle + ' : ' + m.appels + ' question(s), ' + formaterJetonsAdmin(m.entree + m.sortie) + ' jetons, ' + formaterDollars(m.cout)));
     });
   }
   function enregistrerPlafondConsoAdmin() {
@@ -5995,7 +5995,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
         '<article class="admin-activity-item' + (estErreur ? ' is-error' : '') + '">',
         '  <strong>' + (estErreur ? '<i class="fa-solid fa-triangle-exclamation"></i> ' : '') + escapeAdminHtml(entry.Action || 'Activité') + '</strong>',
         '  <span>' + escapeAdminHtml(entry.TypeActeur || 'Système') + ' · ' + escapeAdminHtml(entry.Acteur || '') + ' · ' + escapeAdminHtml(formatAdminDate(entry.Date)) + '</span>',
-        entry.Cible || entry.Details ? '  <span>' + escapeAdminHtml([entry.Cible, entry.Details].filter(Boolean).join(' — ')) + '</span>' : '',
+        entry.Cible || entry.Details ? '  <span>' + escapeAdminHtml([entry.Cible, entry.Details].filter(Boolean).join(' : ')) + '</span>' : '',
         '</article>'
       ].join('');
     }).join('');
@@ -6239,7 +6239,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
 
     var profil = apercu.profil || {};
     var ligneProfil = profil.connu
-      ? ('Profil connu — groupe : ' + escapeAdminHtml(profil.groupe || '—') + ' · lieu : ' + escapeAdminHtml(profil.lieu || '—') + ' · unité : ' + escapeAdminHtml(profil.uniteLibelle || profil.unite || '—'))
+      ? ('Profil connu, groupe : ' + escapeAdminHtml(profil.groupe || '—') + ' · lieu : ' + escapeAdminHtml(profil.lieu || '—') + ' · unité : ' + escapeAdminHtml(profil.uniteLibelle || profil.unite || '—'))
       : "Adresse non reconnue dans l'annuaire : cette personne verrait le catalogue sans filtre automatique.";
 
     var commandes = apercu.commandes || [];
@@ -6257,7 +6257,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
 
     zone.innerHTML = [
       '<p class="admin-access-message" style="background:#fff4e5; border:1px solid #e0a95a; color:#7a4a00; padding:8px 12px; border-radius:8px; font-weight:bold;">',
-      '  Vous visualisez comme ' + escapeAdminHtml(apercu.email) + ' — lecture seule, aucune commande possible avec cet aperçu.',
+      '  Vous visualisez comme ' + escapeAdminHtml(apercu.email) + ' (lecture seule, aucune commande possible avec cet aperçu).',
       '</p>',
       '<p class="admin-announcement-hint">' + ligneProfil + '</p>',
       '<p class="admin-announcement-hint">' + apercu.totalCommandes + ' commande(s) au total' + (commandes.length < apercu.totalCommandes ? ' (' + commandes.length + ' affichée(s))' : '') + '.</p>',
@@ -6556,7 +6556,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
     var bouton = document.getElementById('admin-drive-partager-bordereaux');
     var hote = document.getElementById('admin-drive-partage-bordereaux-resultat');
     if (!confirm('Partager individuellement chaque bordereau existant ?\n\n'
-      + 'Chaque fichier devient lisible via son lien, sans connexion Google — le dossier, lui, reste privé.')) return;
+      + 'Chaque fichier devient lisible via son lien, sans connexion Google ; le dossier, lui, reste privé.')) return;
 
     if (bouton) { bouton.disabled = true; bouton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Partage en cours…'; }
     if (hote) hote.innerHTML = '';
@@ -6852,7 +6852,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
 
     hote.innerHTML = ''
       + '<div class="admin-mode-test">'
-      + '<p>Mode test désactivé — les paiements sont réels.</p>'
+      + '<p>Mode test désactivé : les paiements sont réels.</p>'
       + '<button type="button" id="admin-mode-test-on">Activer pour ' + (etat.dureeHeures || 4) + ' heures</button>'
       + '</div>';
     document.getElementById('admin-mode-test-on').addEventListener('click', function () {
@@ -6935,7 +6935,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
     }).join('');
 
     hote.innerHTML = '<p class="admin-announcement-hint">'
-      + '<i class="fa-solid fa-hard-drive"></i> <strong>' + echapperAdmin(safe.nom) + '</strong> — '
+      + '<i class="fa-solid fa-hard-drive"></i> <strong>' + echapperAdmin(safe.nom) + '</strong> : '
       + safe.fichiersRacine + ' fichier(s) à la racine · '
       + '<a href="' + echapperAdmin(safe.url) + '" target="_blank" rel="noopener">Ouvrir dans Drive</a>'
       + '</p>'
@@ -7371,7 +7371,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
     var adr = document.getElementById('admin-google-origine-adresse'), bac = document.getElementById('admin-google-bac');
     if (adr) adr.textContent = location.origin;
     if (bac) bac.checked = !!r.gisBacASable;
-    if (etat) etat.innerHTML = 'ID client commun FSGGB utilisé, <strong>sans secret client</strong> (connexion par redirection). Chez Google, ajoutez aux « URI de redirection autorisés » de l’ID client : <code>' + (r.redirectUri || '(adresse /exec)') + '</code>' + (r.configure ? ' — <strong>actif</strong>.' : ' — pas encore actif.')
+    if (etat) etat.innerHTML = 'ID client commun FSGGB utilisé, <strong>sans secret client</strong> (connexion par redirection). Chez Google, ajoutez aux « URI de redirection autorisés » de l’ID client : <code>' + (r.redirectUri || '(adresse /exec)') + '</code>' + (r.configure ? ' : <strong>actif</strong>.' : ' : pas encore actif.')
     if (zone && document.activeElement !== zone) zone.value = (r.liste || []).join('\n');
     var zoneA = document.getElementById('admin-google-admins');
     if (zoneA && document.activeElement !== zoneA) zoneA.value = (r.admins || []).join('\n');
@@ -7583,7 +7583,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
         var qui = [c.Prenom, c.Nom].filter(Boolean).join(" ") || "client inconnu";
         var ou = [c.CodePostal, c.Ville].filter(Boolean).join(" ");
         var paye = String(c.Paiement || "") === "Paiement reçu" ? "payée" : "paiement non reçu";
-        return "- **" + (c.Reference || "?") + "** — " + qui + (ou ? ", " + ou : "") + " · " + prix(c.Total) + " · " + dateCourte(c.Date) + " · " + paye;
+        return "- **" + (c.Reference || "?") + "** : " + qui + (ou ? ", " + ou : "") + " · " + prix(c.Total) + " · " + dateCourte(c.Date) + " · " + paye;
       });
       var reste = aFaire.length - 10;
       return { etapes: etapes,
@@ -7624,7 +7624,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
       var etapes = [pluriel(lignes.length, "ligne de commande chargée", "lignes de commande chargées"), "Somme des quantités servies par produit (comme le graphique « Top 5 »)"];
       if (!tri.length) return { etapes: etapes, texte: "Les meilleures ventes apparaîtront dès qu'il y aura des commandes.", suite: ["Résume l'activité des commandes"] };
       return { etapes: etapes,
-        texte: "**Les 5 produits les plus commandés** (quantités servies) :\n\n" + tri.map(function (p, i) { return (i + 1) + ". **" + p.nom + "** — " + p.qte; }).join("\n"),
+        texte: "**Les 5 produits les plus commandés** (quantités servies) :\n\n" + tri.map(function (p, i) { return (i + 1) + ". **" + p.nom + "** : " + p.qte; }).join("\n"),
         suite: ["Quels articles sont en alerte de stock ?", "Résume l'activité des commandes"] };
     }
 
@@ -9374,8 +9374,8 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
           return '<div class="seller-ia-bulle role-proposition seller-ia-clarification"><p><i class="fa-solid fa-circle-question"></i> ' + echapper(tour.texte) + "</p>" + choix + "</div>";
         }
         if (tour.role === "widget") {
-          if (tour.envoye) return '<div class="seller-ia-message role-assistant"><div class="seller-ia-bulle role-assistant seller-ia-action-effectuee"><p><i class="fa-solid fa-circle-check"></i> E-mail envoyé à ' + echapper(tour.envoye) + (tour.objet ? " — « " + echapper(tour.objet) + " »" : "") + ".</p></div></div>";
-          return '<div class="seller-ia-message role-assistant"><div class="seller-ia-widget" data-widget="' + index + '"><div class="seller-ia-widget-bandeau"><i class="fa-solid fa-wand-magic-sparkles"></i> Outil généré par ChatGDB — ne saisissez jamais de mot de passe ici</div><div class="seller-ia-widget-corps"></div></div></div>';
+          if (tour.envoye) return '<div class="seller-ia-message role-assistant"><div class="seller-ia-bulle role-assistant seller-ia-action-effectuee"><p><i class="fa-solid fa-circle-check"></i> E-mail envoyé à ' + echapper(tour.envoye) + (tour.objet ? " : « " + echapper(tour.objet) + " »" : "") + ".</p></div></div>";
+          return '<div class="seller-ia-message role-assistant"><div class="seller-ia-widget" data-widget="' + index + '"><div class="seller-ia-widget-bandeau"><i class="fa-solid fa-wand-magic-sparkles"></i> Outil généré par ChatGDB : ne saisissez jamais de mot de passe ici</div><div class="seller-ia-widget-corps"></div></div></div>';
         }
         if (tour.role === "interface") {
           var actif = tour.ok && tour.id && !tour.annule && window.ChatGDBX && window.ChatGDBX.estActif(tour.id);
@@ -9385,7 +9385,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
         }
         if (tour.role === "script") {
           var etatS = tour.ok === null ? "En cours…" : (tour.ok ? "Script exécuté" : "Script non exécuté");
-          return '<div class="seller-ia-bulle role-assistant seller-ia-agent iax-script' + (tour.ok === false ? " est-echec" : "") + '"><p><i class="fa-solid fa-code"></i> ' + etatS + (tour.resultat ? " — " + echapper(tour.resultat) : "") + (tour.erreur ? " — " + echapper(tour.erreur) : "") + "</p>" +
+          return '<div class="seller-ia-bulle role-assistant seller-ia-agent iax-script' + (tour.ok === false ? " est-echec" : "") + '"><p><i class="fa-solid fa-code"></i> ' + etatS + (tour.resultat ? " : " + echapper(tour.resultat) : "") + (tour.erreur ? " (" + echapper(tour.erreur) + ")" : "") + "</p>" +
             (tour.journal && tour.journal.length ? "<pre>" + echapper(tour.journal.join("\n")) + "</pre>" : "") + '<details class="seller-ia-etapes-detail"><summary>Voir le code</summary><pre>' + echapper(tour.code) + "</pre></details></div>";
         }
         if (tour.role === "capture") return '<div class="seller-ia-bulle role-assistant seller-ia-agent' + (tour.ko ? " est-echec" : "") + '"><p><i class="fa-solid fa-camera"></i> ' + echapper(tour.texte) + "</p>" + (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(tour.vignette || "") ? '<img src="' + tour.vignette + '" alt="Aperçu de la capture" style="max-width:100%;border-radius:8px;border:1px solid #dfe1ee">' : "") + "</div>";

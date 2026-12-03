@@ -16195,7 +16195,7 @@ function afficherErreurPaiement(message) {
       f.addEventListener("click", function (e) {
         var b = e.target.closest("button[data-a]"); if (!b) return;
         if (b.dataset.a === "fermer") { fermer(); return; }
-        if (b.dataset.a === "partager") { navigator.share({ title: titre, text: titre + " — Boutique GDB", url: lien }).catch(function () { /* annulé ou refusé : le lien reste copiable */ }); return; }
+        if (b.dataset.a === "partager") { navigator.share({ title: titre, text: titre + " : Boutique GDB", url: lien }).catch(function () { /* annulé ou refusé : le lien reste copiable */ }); return; }
         champ.focus(); champ.select();
         var ok = false;
         try { ok = document.execCommand("copy"); } catch (x) { ok = false; }

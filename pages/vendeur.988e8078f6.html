@@ -14629,7 +14629,7 @@
         var qui = [c.Prenom, c.Nom].filter(Boolean).join(" ") || "client inconnu";
         var ou = [c.CodePostal, c.Ville].filter(Boolean).join(" ");
         var paye = String(c.Paiement || "") === "Paiement reçu" ? "payée" : "paiement non reçu";
-        return "- **" + (c.Reference || "?") + "** — " + qui + (ou ? ", " + ou : "") + " · " + prix(c.Total) + " · " + dateCourte(c.Date) + " · " + paye;
+        return "- **" + (c.Reference || "?") + "** : " + qui + (ou ? ", " + ou : "") + " · " + prix(c.Total) + " · " + dateCourte(c.Date) + " · " + paye;
       });
       var reste = aFaire.length - 10;
       return { etapes: etapes,
@@ -14670,7 +14670,7 @@
       var etapes = [pluriel(lignes.length, "ligne de commande chargée", "lignes de commande chargées"), "Somme des quantités servies par produit (comme le graphique « Top 5 »)"];
       if (!tri.length) return { etapes: etapes, texte: "Les meilleures ventes apparaîtront dès qu'il y aura des commandes.", suite: ["Résume l'activité des commandes"] };
       return { etapes: etapes,
-        texte: "**Les 5 produits les plus commandés** (quantités servies) :\n\n" + tri.map(function (p, i) { return (i + 1) + ". **" + p.nom + "** — " + p.qte; }).join("\n"),
+        texte: "**Les 5 produits les plus commandés** (quantités servies) :\n\n" + tri.map(function (p, i) { return (i + 1) + ". **" + p.nom + "** : " + p.qte; }).join("\n"),
         suite: ["Quels articles sont en alerte de stock ?", "Résume l'activité des commandes"] };
     }
 
@@ -16420,8 +16420,8 @@
           return '<div class="seller-ia-bulle role-proposition seller-ia-clarification"><p><i class="fa-solid fa-circle-question"></i> ' + echapper(tour.texte) + "</p>" + choix + "</div>";
         }
         if (tour.role === "widget") {
-          if (tour.envoye) return '<div class="seller-ia-message role-assistant"><div class="seller-ia-bulle role-assistant seller-ia-action-effectuee"><p><i class="fa-solid fa-circle-check"></i> E-mail envoyé à ' + echapper(tour.envoye) + (tour.objet ? " — « " + echapper(tour.objet) + " »" : "") + ".</p></div></div>";
-          return '<div class="seller-ia-message role-assistant"><div class="seller-ia-widget" data-widget="' + index + '"><div class="seller-ia-widget-bandeau"><i class="fa-solid fa-wand-magic-sparkles"></i> Outil généré par ChatGDB — ne saisissez jamais de mot de passe ici</div><div class="seller-ia-widget-corps"></div></div></div>';
+          if (tour.envoye) return '<div class="seller-ia-message role-assistant"><div class="seller-ia-bulle role-assistant seller-ia-action-effectuee"><p><i class="fa-solid fa-circle-check"></i> E-mail envoyé à ' + echapper(tour.envoye) + (tour.objet ? " : « " + echapper(tour.objet) + " »" : "") + ".</p></div></div>";
+          return '<div class="seller-ia-message role-assistant"><div class="seller-ia-widget" data-widget="' + index + '"><div class="seller-ia-widget-bandeau"><i class="fa-solid fa-wand-magic-sparkles"></i> Outil généré par ChatGDB : ne saisissez jamais de mot de passe ici</div><div class="seller-ia-widget-corps"></div></div></div>';
         }
         if (tour.role === "interface") {
           var actif = tour.ok && tour.id && !tour.annule && window.ChatGDBX && window.ChatGDBX.estActif(tour.id);
@@ -16431,7 +16431,7 @@
         }
         if (tour.role === "script") {
           var etatS = tour.ok === null ? "En cours…" : (tour.ok ? "Script exécuté" : "Script non exécuté");
-          return '<div class="seller-ia-bulle role-assistant seller-ia-agent iax-script' + (tour.ok === false ? " est-echec" : "") + '"><p><i class="fa-solid fa-code"></i> ' + etatS + (tour.resultat ? " — " + echapper(tour.resultat) : "") + (tour.erreur ? " — " + echapper(tour.erreur) : "") + "</p>" +
+          return '<div class="seller-ia-bulle role-assistant seller-ia-agent iax-script' + (tour.ok === false ? " est-echec" : "") + '"><p><i class="fa-solid fa-code"></i> ' + etatS + (tour.resultat ? " : " + echapper(tour.resultat) : "") + (tour.erreur ? " (" + echapper(tour.erreur) + ")" : "") + "</p>" +
             (tour.journal && tour.journal.length ? "<pre>" + echapper(tour.journal.join("\n")) + "</pre>" : "") + '<details class="seller-ia-etapes-detail"><summary>Voir le code</summary><pre>' + echapper(tour.code) + "</pre></details></div>";
         }
         if (tour.role === "capture") return '<div class="seller-ia-bulle role-assistant seller-ia-agent' + (tour.ko ? " est-echec" : "") + '"><p><i class="fa-solid fa-camera"></i> ' + echapper(tour.texte) + "</p>" + (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(tour.vignette || "") ? '<img src="' + tour.vignette + '" alt="Aperçu de la capture" style="max-width:100%;border-radius:8px;border:1px solid #dfe1ee">' : "") + "</div>";
@@ -17035,7 +17035,7 @@
     var detail = document.getElementById("seller-admin-banner-detail");
     if (detail) {
       detail.textContent = (sellerState.adminEmail || "administrateur")
-        + " — vous pouvez modifier les avis, forcer l’annulation d’une commande déjà payée ou traitée, et supprimer un frais.";
+        + " : vous pouvez modifier les avis, forcer l’annulation d’une commande déjà payée ou traitée, et supprimer un frais.";
     }
   }
 
@@ -17169,7 +17169,7 @@
           buildMultiSelectChoices(selectId);
           syncMultiSelectSummary(selectId);
           if (input) { input.value = ""; input.disabled = false; }
-          afficherMessageVendeur((LIBELLE_AXE_TAXONOMIE[axe] || "valeur") + " ajouté(e) — aussi visible dans l'onglet Filtres", "success");
+          afficherMessageVendeur((LIBELLE_AXE_TAXONOMIE[axe] || "valeur") + " ajouté(e) (aussi visible dans l'onglet Filtres)", "success");
         })
         .withFailureHandler(function (error) {
           if (input) input.disabled = false;
@@ -19459,7 +19459,7 @@
     var im = tour && tour.images && tour.images[indexImage];
     if (!im || sellerState.iaEnCours) return;
     tour.choisie = indexImage;
-    envoyerMessageTexteIA_("Je choisis l'image n°" + (indexImage + 1) + (im.legende ? " (" + im.legende + ")" : "") + " : " + im.url + " — applique-la à l'article dont on parlait.", { saisieVendeur: true });
+    envoyerMessageTexteIA_("Je choisis l'image n°" + (indexImage + 1) + (im.legende ? " (" + im.legende + ")" : "") + " : " + im.url + ". Applique-la à l'article dont on parlait.", { saisieVendeur: true });
   }
   window.choisirImageGalerieIA_ = choisirImageGalerieIA_;
 
@@ -19626,7 +19626,7 @@
             resultat: { succes: false, erreur: "Execution interrompue par une erreur de communication : l'etat reel est incertain, a verifier avant de recommencer." }
           });
         });
-        sellerState.iaTranscript.push({ role: "erreur", texte: "Exécution : " + getErrorMessage(error) + " — vérifiez l'état réel avant de recommencer." });
+        sellerState.iaTranscript.push({ role: "erreur", texte: "Exécution : " + getErrorMessage(error) + ". Vérifiez l'état réel avant de recommencer." });
         rendreConversationIA_();
         if (apres) apres();
       })
@@ -19640,7 +19640,7 @@
   function entreeAnnulationIA_(bulle) {
     var resume = String(bulle.texte || bulle.outil || "action").replace(/\s+/g, " ");
     return {
-      libelle: "ChatGDB — " + (resume.length > 60 ? resume.slice(0, 57) + "…" : resume),
+      libelle: "ChatGDB : " + (resume.length > 60 ? resume.slice(0, 57) + "…" : resume),
       annuler: function (fin) {
         if (bulle.traitee) { fin(true); return; }
         bulle.traitee = true;
@@ -19891,7 +19891,7 @@
         ? '<img src="' + escapeHtml(p.apercu) + '" alt="">'
         : '<i class="fa-solid ' + (p.kind === "image" ? "fa-image" : "fa-file-lines") + '"></i>';
       var etat = p.statut === "envoi" ? ' <i class="fa-solid fa-spinner fa-spin"></i>' : (p.statut === "erreur" ? ' <i class="fa-solid fa-triangle-exclamation" title="' + escapeHtml(p.erreur) + '"></i>' : "");
-      return '<span class="seller-ia-piece' + (p.statut === "erreur" ? " is-erreur" : "") + '" title="' + escapeHtml(p.nom + (p.erreur ? " — " + p.erreur : "")) + '">' +
+      return '<span class="seller-ia-piece' + (p.statut === "erreur" ? " is-erreur" : "") + '" title="' + escapeHtml(p.nom + (p.erreur ? " (" + p.erreur + ")" : "")) + '">' +
         visuel + '<span class="seller-ia-piece-nom">' + escapeHtml(p.nom) + '</span>' + etat +
         '<button type="button" onclick="retirerPieceIA_(' + Number(p.uid) + ')" title="Retirer"><i class="fa-solid fa-xmark"></i></button></span>';
     }).join("");
@@ -20666,7 +20666,7 @@
       ajouter(IA_DOMAINE_OUTIL_[prop.outil] || "autres", { type: "action", callId: prop.callId, outil: prop.outil, texte: prop.resume, action: prop, apercus: prop.apercus, etat: "attente", micro: [], ouvert: false });
     });
     (etapesInterface || []).forEach(function (a) {
-      ajouter("commandes", { type: "interface", texte: "Contacter le client de la commande " + nettoyerParametreIA_(a.parametre) + " (e-mail, appel ou SMS préparés — rien n'est envoyé sans vous)", interfaceAction: a, etat: "attente", micro: [], ouvert: false });
+      ajouter("commandes", { type: "interface", texte: "Contacter le client de la commande " + nettoyerParametreIA_(a.parametre) + " (e-mail, appel ou SMS préparés, rien n'est envoyé sans vous)", interfaceAction: a, etat: "attente", micro: [], ouvert: false });
     });
     var premier = -1;
     ordre.forEach(function (dom) {
@@ -20731,7 +20731,7 @@
       var derniere = e.micro[e.micro.length - 1];
       if (erreurCom || r.succes === false) {
         e.etat = "erreur";
-        e.resultat = erreurCom ? "Communication interrompue : " + erreurCom + " — vérifiez l'état réel." : (r.erreur || "Échec inconnu");
+        e.resultat = erreurCom ? "Communication interrompue : " + erreurCom + ". Vérifiez l'état réel." : (r.erreur || "Échec inconnu");
         if (derniere) derniere.etat = "erreur";
         t.auto = false;
       } else {
@@ -20843,7 +20843,7 @@
     var e = t && t.etapes[ei];
     if (!e || !e.annulation || e.traitee || sellerState.iaEnCours) return;
     entreeAnnulationIA_(e).annuler(function (reussi, message) {
-      if (reussi) { e.resultat = (e.resultat || "") + " — annulée."; afficherMessageVendeur("Action annulée.", "success"); }
+      if (reussi) { e.resultat = (e.resultat || "") + " (annulée)."; afficherMessageVendeur("Action annulée.", "success"); }
       else afficherMessageVendeur("Échec de l'annulation : " + (message || "raison inconnue"), "error");
       rendreConversationIA_();
     });
@@ -21039,7 +21039,7 @@
       champsModifies.push(idChamp);
     });
     if (champsModifies.length) {
-      afficherMessageVendeur("L'assistant a pré-rempli " + champsModifies.length + " champ(s) — vérifiez avant d'enregistrer.");
+      afficherMessageVendeur("L'assistant a pré-rempli " + champsModifies.length + " champ(s), vérifiez avant d'enregistrer.");
     }
   }
 
@@ -21055,7 +21055,7 @@
     var ouvert = ouvrirArticleParIdOuNomIA_(image.articleId || image.nomProduit);
     if (ouvert) {
       appliquerImageImportee({ url: image.url, name: image.nomFichier });
-      afficherMessageVendeur("Image appliquée à la fiche — vérifiez puis cliquez Enregistrer.");
+      afficherMessageVendeur("Image appliquée à la fiche, vérifiez puis cliquez Enregistrer.");
     } else {
       afficherMessageVendeur("Article introuvable pour appliquer cette image.");
     }
@@ -21271,8 +21271,8 @@
           boutonsOptions + '</div>';
       }
       if (tour.role === "widget") {
-        if (tour.envoye) return '<div class="seller-ia-message role-assistant"><div class="seller-ia-bulle role-assistant seller-ia-action-effectuee"><p><i class="fa-solid fa-circle-check"></i> E-mail envoyé à ' + escapeHtml(tour.envoye) + (tour.objet ? " — « " + escapeHtml(tour.objet) + " »" : "") + '.</p></div></div>';
-        return '<div class="seller-ia-message role-assistant"><div class="seller-ia-widget" data-widget="' + index + '"><div class="seller-ia-widget-bandeau"><i class="fa-solid fa-wand-magic-sparkles"></i> Outil généré par ChatGDB — ne saisissez jamais de mot de passe ici</div><div class="seller-ia-widget-corps"></div></div></div>';
+        if (tour.envoye) return '<div class="seller-ia-message role-assistant"><div class="seller-ia-bulle role-assistant seller-ia-action-effectuee"><p><i class="fa-solid fa-circle-check"></i> E-mail envoyé à ' + escapeHtml(tour.envoye) + (tour.objet ? " : « " + escapeHtml(tour.objet) + " »" : "") + '.</p></div></div>';
+        return '<div class="seller-ia-message role-assistant"><div class="seller-ia-widget" data-widget="' + index + '"><div class="seller-ia-widget-bandeau"><i class="fa-solid fa-wand-magic-sparkles"></i> Outil généré par ChatGDB : ne saisissez jamais de mot de passe ici</div><div class="seller-ia-widget-corps"></div></div></div>';
       }
       if (tour.role === "interface") {
         var actif = tour.ok && tour.id && !tour.annule && window.ChatGDBX && window.ChatGDBX.estActif(tour.id);
@@ -21282,7 +21282,7 @@
       }
       if (tour.role === "script") {
         var etatS = tour.ok === null ? "En cours…" : (tour.ok ? "Script exécuté" : "Script non exécuté");
-        return '<div class="seller-ia-bulle role-assistant seller-ia-agent iax-script' + (tour.ok === false ? " est-echec" : "") + '"><p><i class="fa-solid fa-code"></i> ' + etatS + (tour.resultat ? " — " + escapeHtml(tour.resultat) : "") + (tour.erreur ? " — " + escapeHtml(tour.erreur) : "") + '</p>' +
+        return '<div class="seller-ia-bulle role-assistant seller-ia-agent iax-script' + (tour.ok === false ? " est-echec" : "") + '"><p><i class="fa-solid fa-code"></i> ' + etatS + (tour.resultat ? " : " + escapeHtml(tour.resultat) : "") + (tour.erreur ? " (" + escapeHtml(tour.erreur) + ")" : "") + '</p>' +
           (tour.journal && tour.journal.length ? '<pre>' + escapeHtml(tour.journal.join("\n")) + '</pre>' : "") +
           '<details class="seller-ia-etapes-detail"><summary>Voir le code</summary><pre>' + escapeHtml(tour.code) + '</pre></details></div>';
       }
@@ -21490,7 +21490,7 @@
         masque
           ? '  <p class="seller-avis-masque-info"><i class="fa-solid fa-eye-slash"></i> Masqué le '
             + escapeHtml(avis.dateMasquage || "?") + ' par ' + escapeHtml(avis.masquePar || "?")
-            + (avis.motifMasquage ? ' — ' + escapeHtml(avis.motifMasquage) : '') + '</p>'
+            + (avis.motifMasquage ? ' : ' + escapeHtml(avis.motifMasquage) : '') + '</p>'
           : '',
         '  <div class="seller-avis-actions">',
         // Modifier le texte d'un client est réservé à l'administrateur : c'est
@@ -21556,7 +21556,7 @@
     if (masquer) {
       // Le motif est demandé mais pas obligatoire : l'exiger pousserait à
       // écrire n'importe quoi pour se débarrasser de la fenêtre.
-      motif = prompt("Masquer cet avis — motif (facultatif, visible uniquement en interne) :", "");
+      motif = prompt("Masquer cet avis, motif (facultatif, visible uniquement en interne) :", "");
       if (motif === null) return; // Annuler
     } else if (!confirm("Republier cet avis ? Il redeviendra visible dans la boutique.")) {
       return;
@@ -22271,7 +22271,7 @@
       { label: "Copier la liste (nom, variante, stock)", icone: "fa-copy", action: function () {
         copierPressePapier(variantes.map(function (v) {
           return [v.nom, v.description || "", v.id, v.stock].join("\t");
-        }).join("\n"), variantes.length + " ligne(s) copiée(s) — collez dans un tableur");
+        }).join("\n"), variantes.length + " ligne(s) copiée(s), collez dans un tableur");
       } },
       { separateur: true },
       { label: "Rendre visibles (Actif)", icone: "fa-eye", action: function () { changerStatutSelection_(variantes, "Actif"); } },
@@ -22701,7 +22701,7 @@
         el.querySelector("h3").textContent = g.nom;
         var zoneCard = el.querySelector(".appro-card-fournisseur");
         if (favori) {
-          zoneCard.innerHTML = '<i class="fa-solid fa-star"></i> ' + escapeHtml(favori.nom) + ' — ' + favori.prix.toFixed(2).replace(".", ",") + ' €' +
+          zoneCard.innerHTML = '<i class="fa-solid fa-star"></i> ' + escapeHtml(favori.nom) + ' : ' + favori.prix.toFixed(2).replace(".", ",") + ' €' +
             (favori.livraisonGratuite ? ' <i class="fa-solid fa-truck-fast" title="Livraison gratuite"></i>' : '');
         } else {
           zoneCard.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Aucun fournisseur enregistré';
@@ -22781,7 +22781,7 @@
     }
     if (details.length) {
       var p = document.createElement("p");
-      p.textContent = details.join(" — ");
+      p.textContent = details.join(" · ");
       zoneDetails.appendChild(p);
     }
     // Note sur plusieurs lignes/paragraphes, conservee telle quelle.
@@ -23356,7 +23356,7 @@
         // l'annuaire. Pour une UNITE (precision du type, ex. "Compagnie" sous
         // "Guides"), rien d'automatique n'existe : reste modifiable a la main.
         var champSousTitre = axe === "lieux"
-          ? '<input type="text" class="seller-taxonomie-soustitre" value="' + escapeHtml(item.sousTitre || "") + '" readonly title="Récupéré automatiquement depuis l\'annuaire des unités — non modifiable ici" aria-label="Nom du groupe (automatique)">'
+          ? '<input type="text" class="seller-taxonomie-soustitre" value="' + escapeHtml(item.sousTitre || "") + '" readonly title="Récupéré automatiquement depuis l\'annuaire des unités, non modifiable ici" aria-label="Nom du groupe (automatique)">'
           : '<input type="text" class="seller-taxonomie-soustitre" value="' + escapeHtml(item.sousTitre || "") + '" maxlength="80" placeholder="Précision (affichée sous le type d\'unité)" aria-label="Sous-titre">';
         return [
           '<div class="seller-taxonomie-ligne a-soustitre" draggable="true" data-axe="' + escapeHtml(axe) + '" data-valeur="' + escapeHtml(item.valeur) + '">',
@@ -24146,7 +24146,7 @@
     if (zoneAlertes) {
       zoneAlertes.hidden = !alertes.total;
       if (alertes.total) {
-        zoneAlertes.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>' + escapeHtml(resumeAlertesVariantes_(variantes)) + '</strong> — à réapprovisionner. ' +
+        zoneAlertes.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> <strong>' + escapeHtml(resumeAlertesVariantes_(variantes)) + '</strong> : à réapprovisionner. ' +
           '<button type="button" class="seller-lien-bouton" data-action="alertes-seules">' + (sellerState.ficheSeulementAlertes ? "Tout afficher" : "Afficher seulement celles-ci") + '</button>';
         zoneAlertes.querySelector("[data-action]").addEventListener("click", function () {
           sellerState.ficheSeulementAlertes = !sellerState.ficheSeulementAlertes;
@@ -24187,7 +24187,7 @@
       banniere.className = "seller-variant-filter-banner";
       banniere.innerHTML = [
         '<span><i class="fa-solid fa-filter"></i> ',
-        (filtre.axe === "lieux" ? "Lieu" : "Unité") + ' : <strong>' + escapeHtml(filtre.valeur) + '</strong> — ',
+        (filtre.axe === "lieux" ? "Lieu" : "Unité") + ' : <strong>' + escapeHtml(filtre.valeur) + '</strong> : ',
         visibles.length + ' variante(s) sur ' + variantes.length,
         '</span>',
         '<button type="button" class="seller-secondary-button" onclick="filtrerVariantesParAxe(\'' + filtre.axe + '\',\'\')">',
@@ -24423,7 +24423,7 @@
         if (unites) modif.unites = unites.join(" | ");
         if (!Object.keys(modif).length) return;
         enregistrerVarianteRapide(v.id, modif, null, v.rowNumber, { nom: v.nom, categorie: v.categorie, description: v.description });
-        afficherMessageVendeur("« " + (v.description || v.nom) + " » " + (copier ? "ajoutée" : "déplacée") + " — Ctrl+Z pour annuler.", "success");
+        afficherMessageVendeur("« " + (v.description || v.nom) + " » " + (copier ? "ajoutée" : "déplacée") + " (Ctrl+Z pour annuler).", "success");
       });
     });
     return hote;
@@ -24545,7 +24545,7 @@
     var avant = difference.avant;
     var apres = difference.apres;
     var libelle = (article.nom || "Article") + (article.description ? " (" + article.description + ")" : "")
-      + " — " + Object.keys(apres).map(function (c) { return LIBELLES_CHAMPS_VARIANTE_[c]; }).join(", ");
+      + " : " + Object.keys(apres).map(function (c) { return LIBELLES_CHAMPS_VARIANTE_[c]; }).join(", ");
 
     // Le serveur retrouve la ligne par son identifiant ; le reperage
     // (nom/rayon/libelle) n'est qu'un repli, a jour du libelle ACTUEL.
@@ -24965,8 +24965,8 @@
 
     var variante = articleId ? trouverArticle(articleId) : null;
     var titre = portee === "produit"
-      ? "Image de l'article — " + fiche.nom
-      : "Image de la variante — " + (variante && variante.description ? variante.description : fiche.nom);
+      ? "Image de l'article : " + fiche.nom
+      : "Image de la variante : " + (variante && variante.description ? variante.description : fiche.nom);
     var avertissement = portee === "produit"
       ? '<p class="seller-move-dialog-hint"><i class="fa-solid fa-triangle-exclamation"></i> Cette image remplacera celle de <strong>toutes</strong> les variantes de cet article.</p>'
       : '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Seule cette variante sera modifiée.</p>';
@@ -25260,8 +25260,8 @@
           telechargerPdfDepuisBase64_(resultat.base64, resultat.filename);
           afficherMessageVendeur(
             resultat.imagesInterrompues
-              ? "Catalogue client généré (PDF téléchargé, enregistré dans Drive) — trop de produits pour toutes les illustrer à temps : les dernières fiches sont sans photo, relancez si besoin."
-              : "Catalogue client généré — PDF téléchargé, et enregistré dans Drive (dossier « Catalogues boutique »).",
+              ? "Catalogue client généré (PDF téléchargé, enregistré dans Drive), trop de produits pour toutes les illustrer à temps : les dernières fiches sont sans photo, relancez si besoin."
+              : "Catalogue client généré : PDF téléchargé, et enregistré dans Drive (dossier « Catalogues boutique »).",
             resultat.imagesInterrompues ? "error" : "success"
           );
         } catch (e) {
@@ -25802,7 +25802,7 @@
           if (etat && etat.installe === true) {
             zoneDeclencheur.innerHTML = '<i class="fa-solid fa-circle-check" style="color:#2e7d32;"></i> Géocodage automatique en arrière-plan : actif (toutes les 10 min).';
           } else if (etat && etat.installe === false) {
-            zoneDeclencheur.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color:#9a2530;"></i> Géocodage automatique en arrière-plan : <strong>non installé</strong> — seul « Localiser maintenant » agit. Voir le service informatique pour l\'installer (éditeur Apps Script, une seule fois).';
+            zoneDeclencheur.innerHTML = '<i class="fa-solid fa-triangle-exclamation" style="color:#9a2530;"></i> Géocodage automatique en arrière-plan : <strong>non installé</strong> : seul « Localiser maintenant » agit. Voir le service informatique pour l\'installer (éditeur Apps Script, une seule fois).';
           } else {
             zoneDeclencheur.textContent = "";
           }
@@ -26349,7 +26349,7 @@
           afficherChargement(false);
           overlay.remove();
           afficherMessageVendeur("Rupture enregistrée (" + r.montant.toFixed(2).replace(".", ",") + " €)" +
-            (r.emailEnvoye ? " : e-mail envoyé à " + r.emailMasque + ", le client choisit" : " : client pas encore prévenu (bouton « Prévenir le client »)") + (r.test ? " — commande de test" : "") + ".", "success");
+            (r.emailEnvoye ? " : e-mail envoyé à " + r.emailMasque + ", le client choisit" : " : client pas encore prévenu (bouton « Prévenir le client »)") + (r.test ? " (commande de test)" : "") + ".", "success");
           ouvrirFenetreStatutCommande(reference);
           chargerEspaceVendeur(true);
         })
@@ -26549,7 +26549,7 @@
     }[motif] || "";
     var complete = !/incompl|partiel/i.test(String(commande.StatutCommande || ""));
     return {
-      sujet: "Boutique GDB — votre commande " + ref,
+      sujet: "Boutique GDB : votre commande " + ref,
       texte: "Bonjour" + (prenom ? " " + prenom : "") + ",\n\n" + corps +
         "\n\nRéférence : " + ref + "\nStatut : " + (complete ? "Commande complète" : "Commande partielle (certains articles indisponibles)") +
         "\n\nFSS,\nLa boutique GDB"
@@ -27201,7 +27201,7 @@
         afficherMessageVendeur(partenaire ? "Article partenaire enregistré : les clients seront renvoyés chez lui." : (isGroupEdit ? "Paramètres appliqués aux variantes" : "Variante enregistrée avec succès"), "success");
       })
       .withFailureHandler(function (error) {
-        afficherMessageVendeur("Échec de l'enregistrement : " + getErrorMessage(error) + " — rouvrez la fiche et réessayez.", "error");
+        afficherMessageVendeur("Échec de l'enregistrement : " + getErrorMessage(error) + ". Rouvrez la fiche et réessayez.", "error");
       });
 
     if (isGroupEdit) {
@@ -27448,7 +27448,7 @@
 
   function appliquerImageImportee(result) {
     document.getElementById("article-lien").value = result.url;
-    document.getElementById("article-image-status").textContent = "Image enregistrée dans Drive — elle sera liée à l'article à son enregistrement.";
+    document.getElementById("article-image-status").textContent = "Image enregistrée dans Drive, elle sera liée à l'article à son enregistrement.";
     var fileInput = document.getElementById("article-image-file");
     if (fileInput) fileInput.value = "";
     // Apercu local deja affiche (photo, fichier) : on le garde, la vignette
@@ -27611,7 +27611,7 @@
         // tout est réglé.
         if (resultat.remboursementARealiser) {
           alert("Commande annulée.\n\nATTENTION : elle avait été PAYÉE. "
-            + "Le remboursement doit être effectué manuellement depuis HelloAsso — "
+            + "Le remboursement doit être effectué manuellement depuis HelloAsso : "
             + "cette annulation ne l’a pas déclenché.");
         } else {
           afficherMessageVendeur("Commande " + reference + " annulée (mode administrateur)");
@@ -29019,7 +29019,7 @@
     var compte = badge.querySelector("span");
     if (compte) compte.textContent = String(n);
     badge.title = n
-      ? n + " modification(s) en attente d'envoi" + (navigator.onLine === false ? " (pas de réseau)" : "") + " — toucher pour envoyer maintenant"
+      ? n + " modification(s) en attente d'envoi" + (navigator.onLine === false ? " (pas de réseau)" : "") + ", toucher pour envoyer maintenant"
       : "";
   }
 
@@ -29638,11 +29638,11 @@
         '<label class="seller-atelier-case"><input type="checkbox" data-reglage="prix" checked> Prix</label>' +
         (variantes.length > 1 ? '<details class="seller-atelier-variantes"><summary>Variantes (' + variantes.length + ')</summary>' +
           variantes.map(function (v) {
-            var libelle = plusieursProduits ? v.nom + (v.description ? " — " + v.description : "") : (v.description || v.nom);
+            var libelle = plusieursProduits ? v.nom + (v.description ? " : " + v.description : "") : (v.description || v.nom);
             return '<label class="seller-atelier-case"><input type="checkbox" data-variante="' + escapeHtml(v.id) + '" checked> ' + escapeHtml(libelle) + '</label>';
           }).join("") + '</details>' : '') +
         '</div><div class="seller-etiquettes-grille"></div>';
-      var planche = ouvrirPlancheImpression_("Étiquettes — " + titre, outils, "is-produit");
+      var planche = ouvrirPlancheImpression_("Étiquettes : " + titre, outils, "is-produit");
       function rendre() {
         var grille = planche.querySelector(".seller-etiquettes-grille");
         grille.className = "seller-etiquettes-grille " + FORMATS_ETIQUETTE_[reglages.format].classe;
@@ -29772,7 +29772,7 @@
         var choix = '<div class="seller-atelier-etiquettes"><label>Taille de l\'étiquette <select data-format-colis>' +
           '<option value="a6">A6 (petit colis)</option><option value="a5">A5 (standard)</option><option value="a4">A4 (gros colis)</option>' +
           '</select></label><span class="seller-field-hint">Imprimée sur une feuille A4 : découpez selon le trait.</span></div>';
-        var planche = ouvrirPlancheImpression_("Étiquette colis — " + e.reference, choix + html, "is-colis");
+        var planche = ouvrirPlancheImpression_("Étiquette colis : " + e.reference, choix + html, "is-colis");
         var etiquette = planche.querySelector(".seller-etiquette-colis");
         var select = planche.querySelector("[data-format-colis]");
         function appliquerFormat(valeur) {
@@ -29881,7 +29881,7 @@ function majNotificationsLocales_(dashboard) {
       type: "stock",
       titre: (epuisees === n ? "Stock épuisé · " : "Stock faible · ") + p.nom,
       detail: n === 1 ? "Reste " + Number(p.variantes[0].stock || 0) + " (seuil " + Number(p.variantes[0].stockAlerte || 0) + ")"
-        : n + " variantes sous leur seuil" + (epuisees ? " (dont " + epuisees + " épuisée" + (epuisees > 1 ? "s" : "") + ")" : "") + " — ouvrir la fiche",
+        : n + " variantes sous leur seuil" + (epuisees ? " (dont " + epuisees + " épuisée" + (epuisees > 1 ? "s" : "") + ")" : "") + ", ouvrir la fiche",
       date: dashboard.generatedAt ? String(dashboard.generatedAt).replace("Z", "") : "",
       produit: { nom: p.nom, categorie: p.categorie },
       articleId: p.variantes[0].id,
@@ -30589,7 +30589,7 @@ function exporterFinancesUI_(format) {
         ouvrirPanneauIA_();
         window.setTimeout(function () { envoyerMessageTexteIA_(question, { saisieVendeur: false, pieces: [] }); }, 250);
       } else {
-        afficherMessageVendeur(nom + " — " + "pas d'explication disponible (l'assistant est désactivé).", "info");
+        afficherMessageVendeur(nom + " : " + "pas d'explication disponible (l'assistant est désactivé).", "info");
       }
     }
 
@@ -32093,7 +32093,7 @@ function exporterFinancesUI_(format) {
   function pvVSectionCatalogue() {
     var r = pvV.donnees.reglages;
     var etat = r.catalogueUrl
-      ? '<p class="pv-etat est-ok"><i class="fa-solid fa-circle-check"></i> En ligne sur la boutique : <a href="' + pvVEsc(r.catalogueUrl) + '" target="_blank" rel="noopener">' + pvVEsc(r.catalogueNom || "catalogue") + '</a> — édition du ' + pvVEsc(r.catalogueDate) + '</p>'
+      ? '<p class="pv-etat est-ok"><i class="fa-solid fa-circle-check"></i> En ligne sur la boutique : <a href="' + pvVEsc(r.catalogueUrl) + '" target="_blank" rel="noopener">' + pvVEsc(r.catalogueNom || "catalogue") + '</a> (édition du ' + pvVEsc(r.catalogueDate) + ')</p>'
       : '<p class="pv-etat"><i class="fa-regular fa-circle"></i> Aucun catalogue publié : la boutique n\'affiche pas de bouton « Catalogue PDF ».</p>';
     return pvVSection("catalogue", "fa-file-pdf", "Catalogue PDF",
       "Générez le catalogue client (mise en page avec photos), puis publiez-le : la boutique affiche un bouton « Catalogue PDF » qui ouvre la dernière édition.",
@@ -32119,7 +32119,7 @@ function exporterFinancesUI_(format) {
     var r = pvV.donnees.reglages;
     var corps = "";
     if (pvVA("emplacement")) {
-      corps += pvVReglage("Nom du champ « emplacement »", "Affiché dans chaque fiche produit (ex. « Carton 4 — étagère B »).",
+      corps += pvVReglage("Nom du champ « emplacement »", "Affiché dans chaque fiche produit (ex. « Carton 4, étagère B »).",
         '<input id="pv-r-emplacement" class="pv-champ" list="pv-libelles-emplacement" value="' + pvVEsc(r.libelleEmplacement) + '">' +
         '<datalist id="pv-libelles-emplacement"><option value="Emplacement de stockage"><option value="Rayon"><option value="Carton"><option value="Rangement"></datalist>', "pv-r-emplacement");
     }
@@ -32872,7 +32872,7 @@ function exporterFinancesUI_(format) {
         var n = pvVFileContours.file.length + (pvVFileContours.enCours ? 1 : 0), err = Object.keys(pvVFileContours.etats).filter(function (k) { return pvVFileContours.etats[k] === "erreur"; }).length;
         var s = q("statut");
         s.className = "pv-ct-statut" + (err ? " est-erreur" : n ? " est-attente" : "");
-        s.innerHTML = err ? '<i class="fa-solid fa-triangle-exclamation"></i> ' + err + ' échec(s) — nouvel essai…' : n ? '<i class="fa-solid fa-cloud-arrow-up"></i> Enregistrement… (' + n + ')' : '<i class="fa-solid fa-check"></i> Tout est enregistré';
+        s.innerHTML = err ? '<i class="fa-solid fa-triangle-exclamation"></i> ' + err + ' échec(s), nouvel essai…' : n ? '<i class="fa-solid fa-cloud-arrow-up"></i> Enregistrement… (' + n + ')' : '<i class="fa-solid fa-check"></i> Tout est enregistré';
       }
       pvVFileContours.ecoute = majListe;
       majListe();
@@ -32948,7 +32948,7 @@ function exporterFinancesUI_(format) {
             u.largeur = w; u.hauteur = h;
             pvV.ed.modifie = true;
             pvVEditeur();
-            afficherMessageVendeur("Image changée — pensez à enregistrer", "success");
+            afficherMessageVendeur("Image changée, pensez à enregistrer", "success");
           })
           .withFailureHandler(function (err) { afficherChargement(false); afficherMessageVendeur(getErrorMessage(err), "error"); })
           .saveVendorImageFromUpload({ name: "uniforme-" + u.id + "-" + fichier.name, mimeType: fichier.type || "image/png", data: donnees });
@@ -33100,7 +33100,7 @@ function exporterFinancesUI_(format) {
         var infos = document.createElement("div");
         infos.id = "pv-produit-infos";
         infos.className = "pv-encart";
-        infos.innerHTML = '<form class="pv-encart-grille"><label class="pv-encart-champ"><span><i class="fa-solid fa-location-crosshairs"></i> ' + pvVEsc(d.reglages.libelleEmplacement) + '</span><input name="emplacement" class="pv-champ" value="' + pvVEsc((d.emplacements || {})[fiche.nom] || "") + '" placeholder="ex. Carton 4 — étagère B"></label>' +
+        infos.innerHTML = '<form class="pv-encart-grille"><label class="pv-encart-champ"><span><i class="fa-solid fa-location-crosshairs"></i> ' + pvVEsc(d.reglages.libelleEmplacement) + '</span><input name="emplacement" class="pv-champ" value="' + pvVEsc((d.emplacements || {})[fiche.nom] || "") + '" placeholder="ex. Carton 4, étagère B"></label>' +
           '<button type="submit" class="seller-confirm-button"><i class="fa-solid fa-check"></i> Enregistrer</button></form>';
         var commun = panneau.querySelector(".seller-product-common");
         if (commun) commun.insertAdjacentElement("afterend", infos); else panneau.appendChild(infos);
@@ -33144,7 +33144,7 @@ function exporterFinancesUI_(format) {
           (info ? '<small>' + (unite ? 'Passée par ' + pvVEsc(info.email) + ' · ' : '') + (info.paiement === "virement" ? "virement" : "carte (HelloAsso)") + (info.livraisonOfferte ? " · livraison offerte par la Fédération" : "") + '</small>' : '') + '</div>' +
           (attendVirement ? '<button type="button" class="seller-confirm-button" title="Cliquez seulement quand l\'argent est arrivé sur le compte"><i class="fa-solid fa-check"></i> Marquer le virement comme reçu</button>' : '') + '</div>' +
           (info && info.aProduire && info.aProduire.length ? '<p class="pv-encart-sous-titre"><i class="fa-solid fa-industry"></i> À produire (au-delà du stock)</p><ul>' +
-            info.aProduire.map(function (a) { return '<li><b>' + pvVEsc(a.quantite) + ' ×</b> ' + pvVEsc(a.nom) + (a.option ? ' — ' + pvVEsc(a.option) : '') + '</li>'; }).join("") + '</ul>' : '');
+            info.aProduire.map(function (a) { return '<li><b>' + pvVEsc(a.quantite) + ' ×</b> ' + pvVEsc(a.nom) + (a.option ? ' (' + pvVEsc(a.option) + ')' : '') + '</li>'; }).join("") + '</ul>' : '');
         items.parentNode.insertBefore(encart, items);
         var bouton = encart.querySelector("button");
         if (bouton) bouton.addEventListener("click", function () { pvVVirementRecu(reference, function () { ouvrirFenetreStatutCommande(reference); }); });
@@ -33385,10 +33385,10 @@ function exporterFinancesUI_(format) {
       hote.innerHTML = '<p class="seller-field-hint">' + a.nbCommandes + ' commande(s) sur la période. <button type="button" class="seller-secondary-button" id="pv-analyse-csv"><i class="fa-solid fa-file-csv"></i> Exporter (CSV)</button></p>' +
         tableau("Ventes par produit et par mois (quantités)", ["Produit"].concat(mois, ["Total", "Chiffre"]), ventes, "Aucune vente sur la période.") +
         tableau("À commander aux fournisseurs (pour " + a.couvertureMois + " mois de ventes)", ["Produit", "Ventes / mois", "Tendance", "Stock", "Mois de stock", "À commander"], appro, "Aucune vente sur la période.") +
-        tableau("Commandes par groupe / unité", ["Groupe — unité", "Commandes"], groupes, "Aucune commande d'unité.") +
+        tableau("Commandes par groupe / unité", ["Groupe / unité", "Commandes"], groupes, "Aucune commande d'unité.") +
         '<h3>Groupes / unités sans commande (' + (a.groupesAbsents || []).length + ')</h3><p class="seller-field-hint">' + ((a.groupesAbsents || []).map(pvVEsc).join(" · ") || "Tous les groupes connus ont commandé.") + '</p>' +
         '<h3>Référents sans commande sur la période (' + a.absents.length + ')</h3><p class="seller-field-hint">' + (a.absents.map(function (x) { return pvVEsc(x.nom + (x.groupe ? " (" + x.groupe + ")" : "")); }).join(" · ") || "Tous ont commandé.") + '</p>' +
-        tableau("Quantités inhabituelles (à vérifier : erreur ou mésusage ?)", ["Commande", "Groupe — unité", "Produit", "Quantité"], inhab, "Rien d'inhabituel sur la période.");
+        tableau("Quantités inhabituelles (à vérifier : erreur ou mésusage ?)", ["Commande", "Groupe / unité", "Produit", "Quantité"], inhab, "Rien d'inhabituel sur la période.");
       var bouton = document.getElementById("pv-analyse-csv");
       if (bouton) bouton.addEventListener("click", pvExporterAnalyseCsv);
     }).withFailureHandler(function (e) { hote.innerHTML = '<p class="seller-field-hint">Analyse indisponible : ' + pvVEsc((e && e.message) || "erreur") + '</p>'; }).getAnalyseVentes(Number(sel.value) || 6);
