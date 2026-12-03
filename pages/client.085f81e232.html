@@ -3225,18 +3225,45 @@
   #custom-alert .modal-content {
     width: min(460px, 100%);
     margin: 0;
-    padding: 22px;
-    border-radius: 8px;
+    padding: 26px 24px 22px;
+    border-radius: var(--radius-card);
+    /* Meme accent que les autres encarts du site (bandeaux, cartes) :
+       un filet or en tete plutot qu'une boite blanche sans identite. */
+    border-top: 4px solid var(--shop-gold);
     color: var(--shop-blue);
     background: var(--shop-white);
     box-shadow: 0 22px 70px rgba(0, 0, 0, 0.32);
     text-align: left;
   }
 
-  #custom-alert h2 {
-    margin: 0 0 10px;
+  /* Pastille decorative : donne un repere visuel au message, comme les
+     icones deja utilisees sur les boutons et les encarts du site. */
+  #custom-alert .alert-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 14px;
+    border-radius: 50%;
     color: var(--shop-blue);
+    background: var(--shop-sand);
+    font-size: 18px;
+  }
+
+  #custom-alert h2 {
+    margin: 0 0 8px;
+    color: var(--shop-blue);
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: .01em;
     text-align: left;
+  }
+
+  #custom-alert p#alert-message {
+    margin: 0;
+    color: var(--shop-muted);
+    line-height: 1.5;
   }
 
   /* Boutons compacts alignes a droite (et non plus une barre pleine largeur
@@ -3284,9 +3311,11 @@
     min-height: 48px;
     padding: 0 18px;
     color: var(--shop-white);
-    background: #4c40cf;
-    border: 1px solid #4c40cf;
-    border-radius: 7px;
+    /* Meme couleur que le bouton de paiement principal (.paiement-bouton-principal) :
+       avant, un mauve (#4c40cf) ne correspondant a aucune autre couleur du site. */
+    background: var(--shop-blue);
+    border: 1px solid var(--shop-blue);
+    border-radius: var(--radius-field);
     font-family: inherit;
     font-size: 16px;
     font-weight: bold;
@@ -3296,8 +3325,8 @@
 
   #custom-alert .alert-action-btn:hover,
   #custom-alert .alert-action-btn:focus {
-    background: #3b31a6;
-    border-color: #3b31a6;
+    background: var(--shop-ink);
+    border-color: var(--shop-ink);
   }
 
   .shop-header {
@@ -7336,6 +7365,7 @@
 <body class="shop-body">
   <div id="custom-alert" class="modal" role="dialog" aria-modal="true" aria-labelledby="alert-title">
     <div class="modal-content">
+      <div class="alert-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></div>
       <h2 id="alert-title"></h2>
       <p id="alert-message" style="white-space: pre-line;"></p>
       <div class="alert-actions">
@@ -7506,7 +7536,8 @@
         <details class="product-livraison">
           <summary><i class="fa-solid fa-truck-fast"></i> Livraison et retrait</summary>
           <ul>
-            <li><strong>Colis à domicile</strong> : 3 à 5 jours ouvrés, gratuit.</li>
+            <li><strong>Colis à domicile</strong> : 3 à 5 jours ouvrés, frais indiqués au moment de la commande.</li>
+            <li><strong>Avec le prochain envoi de la revue Toujours</strong> : gratuit, si l'option est proposée à la commande.</li>
             <li><strong>Point Mondial Relay</strong> : frais estimés au moment de la commande.</li>
             <li><strong>Retrait sur place</strong> : gratuit, sans adresse à renseigner.</li>
           </ul>
@@ -7551,7 +7582,7 @@
             <label class="checkout-delivery-option">
               <input type="radio" name="livraison" value="standard" checked>
               <span class="checkout-delivery-copy"><strong>Livraison standard</strong><small>Colis La Poste à votre adresse, en 3 à 5 jours ouvrés</small></span>
-              <span class="checkout-delivery-price">Gratuit</span>
+              <span class="checkout-delivery-price" id="standard-price-label">Frais à confirmer</span>
             </label>
             <label class="checkout-delivery-option">
               <input type="radio" name="livraison" value="retrait">
@@ -9379,7 +9410,7 @@
         );
       });
       html.push('</div>');
-      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">Livraison standard et retrait sur place : sans frais. Point Mondial Relay : frais indiqués à l\'étape suivante.</small></div><button type="button" onclick="ouvrirCheckoutWindow()"><i class="fa-solid fa-lock"></i> Finaliser la commande</button></footer>');
+      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">Retrait sur place : sans frais. Livraison standard et Point Mondial Relay : frais indiqués à l\'étape suivante.</small></div><button type="button" onclick="ouvrirCheckoutWindow()"><i class="fa-solid fa-lock"></i> Finaliser la commande</button></footer>');
     }
     html.push('  </div></div>');
     cartPage.innerHTML = html.join("");
@@ -11287,6 +11318,20 @@ function estimerFraisMondialRelay() {
   return { poids: poids, prix: palier.prix, horsGabarit: false };
 }
 
+// Frais fixes de la livraison standard (La Poste), réglés par le vendeur (Préversion >
+// Réglages) ; 0 ou non renseigné = le vendeur n'a pas encore indiqué de tarif.
+function fraisLivraisonStandard() {
+  var livraisons = (pvClient && pvClient.livraisons) || {};
+  return Number(livraisons.standardFrais || 0);
+}
+
+function mettreAJourAffichagePrixLivraisonStandard() {
+  var span = document.getElementById("standard-price-label");
+  if (!span) return;
+  var frais = fraisLivraisonStandard();
+  span.textContent = frais > 0 ? formatPrix(frais) + " €" : "Frais à confirmer";
+}
+
 function mettreAJourAffichagePrixMondialRelay() {
   var span = document.getElementById("mondialrelay-price-label");
   if (!span) return;
@@ -11538,6 +11583,7 @@ function ouvrirCheckoutWindow() {
     if (!verifiedEmail) emailInput.placeholder = "prenom.nom@fsggb.fr";
   }
 
+  mettreAJourAffichagePrixLivraisonStandard();
   mettreAJourAffichagePrixMondialRelay();
 
   // On repart toujours du début (livraison), y compris si un paiement précédent a échoué.
@@ -11603,7 +11649,7 @@ function validerEtapeLivraison() {
   infosLivraison.libelle = titre ? titre.textContent.trim() : "Livraison standard";
   infosLivraison.necessiteAdresse = selectedOption.value !== "retrait" && !estMondialRelay;
   infosLivraison.necessitePointRelais = estMondialRelay;
-  infosLivraison.fraisEstimes = 0;
+  infosLivraison.fraisEstimes = selectedOption.value === "standard" ? fraisLivraisonStandard() : 0;
 
   if (!estMondialRelay) checkoutState.pointRelais = null;
 

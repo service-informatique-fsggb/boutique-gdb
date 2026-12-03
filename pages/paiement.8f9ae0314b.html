@@ -2604,18 +2604,45 @@
   #custom-alert .modal-content {
     width: min(460px, 100%);
     margin: 0;
-    padding: 22px;
-    border-radius: 8px;
+    padding: 26px 24px 22px;
+    border-radius: var(--radius-card);
+    /* Meme accent que les autres encarts du site (bandeaux, cartes) :
+       un filet or en tete plutot qu'une boite blanche sans identite. */
+    border-top: 4px solid var(--shop-gold);
     color: var(--shop-blue);
     background: var(--shop-white);
     box-shadow: 0 22px 70px rgba(0, 0, 0, 0.32);
     text-align: left;
   }
 
-  #custom-alert h2 {
-    margin: 0 0 10px;
+  /* Pastille decorative : donne un repere visuel au message, comme les
+     icones deja utilisees sur les boutons et les encarts du site. */
+  #custom-alert .alert-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 14px;
+    border-radius: 50%;
     color: var(--shop-blue);
+    background: var(--shop-sand);
+    font-size: 18px;
+  }
+
+  #custom-alert h2 {
+    margin: 0 0 8px;
+    color: var(--shop-blue);
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: .01em;
     text-align: left;
+  }
+
+  #custom-alert p#alert-message {
+    margin: 0;
+    color: var(--shop-muted);
+    line-height: 1.5;
   }
 
   /* Boutons compacts alignes a droite (et non plus une barre pleine largeur
@@ -2663,9 +2690,11 @@
     min-height: 48px;
     padding: 0 18px;
     color: var(--shop-white);
-    background: #4c40cf;
-    border: 1px solid #4c40cf;
-    border-radius: 7px;
+    /* Meme couleur que le bouton de paiement principal (.paiement-bouton-principal) :
+       avant, un mauve (#4c40cf) ne correspondant a aucune autre couleur du site. */
+    background: var(--shop-blue);
+    border: 1px solid var(--shop-blue);
+    border-radius: var(--radius-field);
     font-family: inherit;
     font-size: 16px;
     font-weight: bold;
@@ -2675,8 +2704,8 @@
 
   #custom-alert .alert-action-btn:hover,
   #custom-alert .alert-action-btn:focus {
-    background: #3b31a6;
-    border-color: #3b31a6;
+    background: var(--shop-ink);
+    border-color: var(--shop-ink);
   }
 
   .shop-header {
