@@ -9180,7 +9180,15 @@
     ficheStructureGroupeUnite = filtresCatalogueActifs ? null : detecterGroupeUniteArticle_(getOptions(article));
     if (ficheStructureGroupeUnite) {
       if (!ficheFiltreGroupe || ficheStructureGroupeUnite.lieux.indexOf(ficheFiltreGroupe) === -1) {
-        ficheFiltreGroupe = ficheStructureGroupeUnite.lieux[0];
+        // Par défaut, un groupe/unité dont la variante est EN STOCK plutôt que
+        // le premier de la liste au hasard (qui peut tomber sur une rupture) :
+        // une première ouverture doit si possible montrer un article achetable.
+        var premiereEnStock = getOptions(article).find(function (option) {
+          var lieux = splitStructuredValues(option.Lieux), unites = splitStructuredValues(option.Unites);
+          return lieux.length && unites.length && stockAchetable_(option) > 0;
+        });
+        ficheFiltreGroupe = premiereEnStock ? splitStructuredValues(premiereEnStock.Lieux)[0] : ficheStructureGroupeUnite.lieux[0];
+        ficheFiltreUnite = premiereEnStock ? splitStructuredValues(premiereEnStock.Unites)[0] : null;
       }
       var unitesDisponibles = ficheStructureGroupeUnite.unitesParLieu[ficheFiltreGroupe] || [];
       if (!ficheFiltreUnite || unitesDisponibles.indexOf(ficheFiltreUnite) === -1) {
