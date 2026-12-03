@@ -31902,6 +31902,8 @@ function exporterFinancesUI_(format) {
       pvVReglage("Je veux voir les notifications dans la console vendeur", "La cloche de la console liste ce qui demande votre attention. Gardez au moins une des deux cases cochées.", pvVInterrupteur("pv-r-notif", r.notifConsole)) +
       '<h4 class="pv-sous-titre">Livraison proposée</h4>' +
       pvVReglage("Livraison standard (La Poste)", "Colis à l'adresse du client.", pvVInterrupteur("pv-r-liv-standard", r.livraisonStandard)) +
+      pvVReglage("Frais de la livraison standard", "Montant fixe facturé au client pour ce mode (en euros). Laissez à 0 tant que vous n'avez pas fixé de tarif : le client verra alors « Frais à confirmer », jamais « gratuit ».",
+        '<input id="pv-r-liv-standard-frais" type="number" min="0" max="50" step="0.01" class="pv-champ pv-champ-court" value="' + pvVEsc(r.livraisonStandardFrais) + '">', "pv-r-liv-standard-frais") +
       pvVReglage("Retrait sur place", "Le client vient chercher sa commande.", pvVInterrupteur("pv-r-liv-retrait", r.livraisonRetrait)) +
       pvVReglage("Point Mondial Relay", "Frais estimés selon le poids, payés avec la commande.", pvVInterrupteur("pv-r-liv-mr", r.livraisonMondialRelay)),
       pvVBoutonEnregistrer("data-pv-enreg-virement"));
@@ -31918,7 +31920,8 @@ function exporterFinancesUI_(format) {
         virementRibMode: hote.querySelector("#pv-r-ribmode").value,
         mailVendeurActions: coche("pv-r-mail"), notifConsole: coche("pv-r-notif"),
         paiementCarte: coche("pv-r-carte"), paiementVirement: coche("pv-r-virement"), paiementDiffere: coche("pv-r-differe"),
-        livraisonStandard: coche("pv-r-liv-standard"), livraisonRetrait: coche("pv-r-liv-retrait"), livraisonMondialRelay: coche("pv-r-liv-mr")
+        livraisonStandard: coche("pv-r-liv-standard"), livraisonStandardFrais: hote.querySelector("#pv-r-liv-standard-frais").value,
+        livraisonRetrait: coche("pv-r-liv-retrait"), livraisonMondialRelay: coche("pv-r-liv-mr")
       }], "Paiement et livraison enregistrés");
     });
   }
