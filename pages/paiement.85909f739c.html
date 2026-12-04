@@ -2824,6 +2824,33 @@
     z-index: 500;
   }
 
+  /* CORRECTION (04/12/2026) : le passage du bandeau catalogue sous les vues
+     plein ecran (ci-dessus, 03/12/2026) corrigeait un vrai defaut sur
+     TELEPHONE (bandeau redondant avec la fleche de retour de la fiche
+     produit) mais, fait sur toutes les tailles d'ecran, faisait aussi
+     disparaitre le bandeau — logo, recherche, navigation, Mon compte/Mon
+     panier — derriere panier/compte/paiement sur ordinateur, ou il n'y a ni
+     redondance ni manque de place : JB le voulait de retour la. On restaure
+     le bandeau au-dessus de ces vues a partir de 821px, et on redonne aux
+     vues plein ecran et au tiroir panier le degagement necessaire pour que
+     leur propre bouton fermer / fil d'Ariane ne se retrouve pas sous le
+     bandeau (meme defaut que celui corrige le 03/12, cette fois seulement
+     en dessous de 821px). */
+  @media (min-width: 821px) {
+    .shop-header {
+      z-index: 9700;
+    }
+
+    .shop-full-window {
+      padding-top: calc(var(--shop-header-height, 95px) + clamp(16px, 4vw, 48px));
+    }
+
+    .cart-drawer,
+    #panier.cart-drawer {
+      padding-top: calc(var(--shop-header-height, 95px) + 18px);
+    }
+  }
+
   .shop-kicker {
     margin: 0 0 4px;
     font-size: 12px;
