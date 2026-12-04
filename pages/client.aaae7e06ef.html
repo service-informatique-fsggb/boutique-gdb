@@ -3325,6 +3325,21 @@
     font-size: 18px;
   }
 
+  /* Message d'accueil : le vrai logo de la federation plutot que la pastille
+     d'information generique, meme traitement que .app-logo dans l'entete. */
+  #custom-alert .alert-icon.alert-icon-logo {
+    width: 52px;
+    height: 52px;
+    background: none;
+  }
+
+  #custom-alert .alert-icon.alert-icon-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 8px;
+  }
+
   #custom-alert h2 {
     margin: 0 0 8px;
     color: var(--shop-blue);
@@ -5769,6 +5784,11 @@
   }
 
   .shop-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 22px;
     padding: 10px clamp(16px, 4vw, 56px);
     border-top: 1px solid var(--shop-line);
     background: var(--shop-blue);
@@ -5779,6 +5799,11 @@
     color: var(--shop-white);
     font-weight: bold;
     text-decoration: none;
+  }
+
+  .shop-footer a:hover,
+  .shop-footer a:focus {
+    text-decoration: underline;
   }
 
 
@@ -5909,6 +5934,12 @@
     .shop-sidebar {
       top: 110px;
       max-height: calc(100vh - var(--shop-header-height, 95px) - 30px);
+    }
+
+    /* Pied de page (contacts + lien fsggb.fr) : reserve au PC, l'ecran du
+       telephone est deja serre sans ce bloc supplementaire en bas de page. */
+    .shop-footer {
+      display: none;
     }
   }
 
@@ -7464,7 +7495,7 @@
 <body class="shop-body">
   <div id="custom-alert" class="modal" role="dialog" aria-modal="true" aria-labelledby="alert-title">
     <div class="modal-content">
-      <div class="alert-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></div>
+      <div id="alert-icon" class="alert-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></div>
       <h2 id="alert-title"></h2>
       <p id="alert-message" style="white-space: pre-line;"></p>
       <div class="alert-actions">
@@ -7755,7 +7786,9 @@
   <div id="shop-overlay" class="shop-overlay" onclick="fermerTiroirs()"></div>
 
   <footer class="shop-footer">
-    <a href="mailto:boutique@fsggb.fr"><i class="fa-solid fa-envelope"></i> Contacter le vendeur</a>
+    <a href="mailto:boutique@fsggb.fr"><i class="fa-solid fa-envelope"></i> Une question sur un article : boutique@fsggb.fr</a>
+    <a href="mailto:service-informatique@fsggb.fr"><i class="fa-solid fa-wrench"></i> Un souci technique : service-informatique@fsggb.fr</a>
+    <a href="https://fsggb.fr" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> fsggb.fr</a>
   </footer>
 
   <script>
@@ -7843,14 +7876,25 @@
   // Fonction globale pour afficher la boite de dialogue.
   // showAlert(titre, message)                          -> simple information
   // showAlert(titre, message, url, libelle)            -> ajoute un bouton d'action (lien reel, navigation top-level)
-  function showAlert(title, message, actionUrl, actionText) {
+  // showAlert(titre, message, url, libelle, logo) : le 5e argument, vrai
+  // uniquement pour le message d'accueil, remplace la pastille d'information
+  // generique par le vrai logo de la federation (meme fichier que l'entete).
+  function showAlert(title, message, actionUrl, actionText, logo) {
     var modal = document.getElementById('custom-alert');
     var titleElement = document.getElementById('alert-title');
     var messageElement = document.getElementById('alert-message');
     var actionBtn = document.getElementById('alert-action-btn');
+    var iconElement = document.getElementById('alert-icon');
 
     if (titleElement) titleElement.textContent = title || '';
     if (messageElement) messageElement.textContent = message || '';
+
+    if (iconElement) {
+      iconElement.classList.toggle('alert-icon-logo', !!logo);
+      iconElement.innerHTML = logo
+        ? '<img src="https://drive.google.com/thumbnail?id=1FR8lKfSS-20CdkOoz4Sof3axGMiInerq&sz=w120-h120" alt="">'
+        : '<i class="fa-solid fa-circle-info"></i>';
+    }
 
     if (actionBtn) {
       // On n'accepte que des URL http(s) absolues : un href relatif serait resolu
@@ -7933,7 +7977,7 @@
       document.body.insertBefore(bandeau, document.body.firstChild);
     }
     if (!accueilDejaVu && parametresBoutique.accueilPopup !== false) {
-      showAlert(parametresBoutique.accueilTitre || 'Fédération des Scouts et Guides Godefroy de Bouillon', parametresBoutique.accueilMessage || 'Bienvenue sur la boutique réservée aux chefs et cheftaines des Scouts Godefroy de Bouillon.\nPour toute question, vous pouvez écrire à boutique@fsggb.fr');
+      showAlert(parametresBoutique.accueilTitre || 'Fédération des Scouts et Guides Godefroy de Bouillon', parametresBoutique.accueilMessage || 'Bienvenue sur la boutique réservée aux chefs et cheftaines de la Fédération des Scouts et Guides Godefroy de Bouillon.\nPour toute question sur un article, écrivez à boutique@fsggb.fr. Pour un souci technique, service-informatique@fsggb.fr.', null, null, true);
       try { localStorage.setItem(CLE_ACCUEIL_VU, accueilEmpreinte); } catch (e) { /* stockage indisponible */ }
     }
   });

@@ -2704,6 +2704,21 @@
     font-size: 18px;
   }
 
+  /* Message d'accueil : le vrai logo de la federation plutot que la pastille
+     d'information generique, meme traitement que .app-logo dans l'entete. */
+  #custom-alert .alert-icon.alert-icon-logo {
+    width: 52px;
+    height: 52px;
+    background: none;
+  }
+
+  #custom-alert .alert-icon.alert-icon-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 8px;
+  }
+
   #custom-alert h2 {
     margin: 0 0 8px;
     color: var(--shop-blue);
@@ -5148,6 +5163,11 @@
   }
 
   .shop-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 22px;
     padding: 10px clamp(16px, 4vw, 56px);
     border-top: 1px solid var(--shop-line);
     background: var(--shop-blue);
@@ -5158,6 +5178,11 @@
     color: var(--shop-white);
     font-weight: bold;
     text-decoration: none;
+  }
+
+  .shop-footer a:hover,
+  .shop-footer a:focus {
+    text-decoration: underline;
   }
 
 
@@ -5288,6 +5313,12 @@
     .shop-sidebar {
       top: 110px;
       max-height: calc(100vh - var(--shop-header-height, 95px) - 30px);
+    }
+
+    /* Pied de page (contacts + lien fsggb.fr) : reserve au PC, l'ecran du
+       telephone est deja serre sans ce bloc supplementaire en bas de page. */
+    .shop-footer {
+      display: none;
     }
   }
 
