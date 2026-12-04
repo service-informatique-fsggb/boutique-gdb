@@ -11,15 +11,90 @@
 <title>Boutique GDB</title>
 <link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="preconnect" href="https://drive.google.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Montserrat:wght@400;500;600&display=swap">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; font-family: Georgia, serif; color: #0b1a6b; background: #fff; }
-  .chargeur { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; box-sizing: border-box; text-align: center; }
-  .chargeur a { color: #0b1a6b; }
+  :root {
+    --shop-blue: #000761;
+    --shop-gold: #c8a24a;
+    --shop-sand: #efe3c4;
+    --font-heading: "DM Serif Display", Georgia, serif;
+    --font-body: "Montserrat", Arial, Helvetica, sans-serif;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: var(--font-body); color: var(--shop-blue); background: #fff; }
+  .chargeur {
+    height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 22px; padding: 16px; box-sizing: border-box; text-align: center;
+  }
+  .chargeur a { color: var(--shop-blue); }
+
+  /* Ecusson tournant : un anneau or qui tourne autour d'un disque marine,
+     plutot qu'un spinner generique — reprend les deux couleurs officielles
+     de la boutique. Pur CSS, aucune image : s'affiche sans aucun delai des
+     le premier rendu, avant meme que les polices webfont n'arrivent. */
+  .chargeur-ecusson {
+    position: relative; width: 64px; height: 64px;
+  }
+  .chargeur-ecusson::before,
+  .chargeur-ecusson::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+  }
+  .chargeur-ecusson::before {
+    background: var(--shop-blue);
+    inset: 10px;
+  }
+  .chargeur-ecusson::after {
+    border: 4px solid var(--shop-sand);
+    border-top-color: var(--shop-gold);
+    border-right-color: var(--shop-gold);
+    animation: chargeur-tourne 1s linear infinite;
+  }
+  @keyframes chargeur-tourne {
+    to { transform: rotate(360deg); }
+  }
+
+  .chargeur-message {
+    font-family: var(--font-heading);
+    font-size: 19px;
+    color: var(--shop-blue);
+    margin: 0;
+  }
+  .chargeur-message .chargeur-points span {
+    opacity: 0;
+    animation: chargeur-clignote 1.4s infinite;
+  }
+  .chargeur-message .chargeur-points span:nth-child(2) { animation-delay: .25s; }
+  .chargeur-message .chargeur-points span:nth-child(3) { animation-delay: .5s; }
+  @keyframes chargeur-clignote {
+    0%, 20% { opacity: 0; }
+    35%, 65% { opacity: 1; }
+    80%, 100% { opacity: 0; }
+  }
+
+  .chargeur-sous-titre {
+    font-family: var(--font-body);
+    font-size: 13px;
+    color: var(--shop-blue);
+    opacity: .55;
+    margin: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chargeur-ecusson::after { animation: none; border-top-color: var(--shop-gold); }
+    .chargeur-message .chargeur-points span { animation: none; opacity: 1; }
+  }
+
   iframe.page { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 </style>
 </head>
 <body>
-<div class="chargeur" id="chargeur">Chargement de la boutique…</div>
-<script src="../chargeur.js?v=e033d3450a" onerror="document.getElementById('chargeur').textContent = 'La boutique n\x27a pas pu être chargée (réseau). Réessayez dans un instant.'"></script>
+<div class="chargeur" id="chargeur">
+  <div class="chargeur-ecusson" aria-hidden="true"></div>
+  <p class="chargeur-message">Votre boutique arrive<span class="chargeur-points"><span>.</span><span>.</span><span>.</span></span></p>
+  <p class="chargeur-sous-titre">Fédération des Scouts et Guides Godefroy de Bouillon</p>
+</div>
+<script src="../chargeur.js?v=a04a2789a7" onerror="document.getElementById('chargeur').textContent = 'La boutique n\x27a pas pu être chargée (réseau). Réessayez dans un instant.'"></script>
 </body>
 </html>

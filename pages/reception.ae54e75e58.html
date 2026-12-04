@@ -1,8 +1,4 @@
 <!DOCTYPE html>
-<!-- Page LECTURE SEULE ouverte par le QR code de l'ETIQUETTE (colle sur le
-     colis) : destinee a un transporteur/la Poste qui a besoin de retrouver
-     les informations d'acheminement sans ouvrir le colis. Aucune action
-     possible ici (voir HTML_Reception.html pour la confirmation client). -->
 <html lang="fr">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><script>
   // Boutique ouverte par le chargeur anonyme (voir BACK_AppelsAnonymes.js) :
@@ -385,7 +381,10 @@
 
   <base target="_top">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Montserrat:wght@400;500;600;700&display=swap">
+<style>
   /* ============================================
      THÈME COMMUN - Boutique GDB
      Appliqué à toutes les pages (Admin, Vendeur, Boutique)
@@ -437,7 +436,21 @@
        contenu pourrait sinon commencer sous le bandeau (logo 48px + 14px de
        padding haut/bas + marge de securite). */
     --theme-header-height: 84px;
-    
+
+    /* Typographie officielle de la fédération (logo/polices partagés par
+       Martin) : Tan Ashford pour les titres n'existe pas en version web
+       libre (verifie aupres de Google Fonts : "font family not found" —
+       c'est une police payante de fonderie, pas question de l'heberger
+       sans licence) ; on utilise donc l'alternative que Martin avait lui
+       meme proposee en repli, DM Serif Display (meme famille que le titre
+       du magazine "Toujours !"), avec Montserrat pour le texte courant.
+       Chargees via Google Fonts avec display=swap (voir le <link> dans ce
+       meme fichier include en premier sur toutes les pages) : le texte
+       s'affiche tout de suite dans la police de repli, sans jamais
+       bloquer le premier affichage. */
+    --font-heading: "DM Serif Display", Georgia, serif;
+    --font-body: "Montserrat", Arial, Helvetica, sans-serif;
+
     /* Aliases pour compatibilité */
     --admin-blue: var(--theme-blue);
     --admin-ink: var(--theme-ink);
@@ -677,7 +690,7 @@
     margin: 0;
     color: var(--theme-ink);
     background: radial-gradient(circle at top right, rgba(239, 227, 196, 0.8), transparent 31rem), var(--theme-surface);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
     /* Chiffres "alignes" (tous de la hauteur des majuscules) plutot que les
        chiffres elzeviriens par defaut de Georgia, ou "11" parait deux fois
        plus petit que "35" : prix, stocks et montants deviennent reguliers.
@@ -718,14 +731,14 @@
   h1, h2, h3, h4, h5, h6 {
     margin: 0;
     color: var(--theme-blue);
-    font-family: Georgia, serif;
+    font-family: var(--font-heading);
     font-weight: normal;
   }
 
   p {
     margin: 0;
     color: var(--theme-ink);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   strong, b {
@@ -933,7 +946,7 @@
     border-radius: var(--radius-field);
     /* Proprietes detaillees et non le raccourci "font:", qui remettait les
        chiffres elzeviriens (il reinitialise aussi font-variant-numeric). */
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
     font-size: 16px;
     font-style: normal;
     font-weight: normal;
@@ -956,7 +969,7 @@
   a {
     color: var(--theme-blue);
     text-decoration: none;
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   a:hover {
@@ -1129,7 +1142,7 @@
     background: var(--theme-blue);
     border-radius: var(--radius-field);
     box-shadow: 0 14px 36px rgba(0, 7, 97, 0.24);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   .toast.is-visible,
@@ -2626,42 +2639,83 @@
   }
 </style>
   <style>
-    body { display: grid; place-items: start center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
-    .colis { width: min(480px, 100%); padding: 24px; background: var(--theme-white); border: 1px solid var(--theme-line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0, 7, 97, 0.12); }
-    .colis-entete { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-    .colis-entete img { width: 44px; height: 44px; object-fit: contain; }
-    .colis h1 { margin: 0; color: var(--theme-blue); font-size: 18px; }
-    .colis-bloc { margin-bottom: 14px; padding: 12px 14px; background: var(--theme-bg, #f7f8ff); border-radius: 10px; }
-    .colis-bloc h2 { margin: 0 0 4px; color: var(--theme-gold, #c8a24a); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
-    .colis-bloc p { margin: 0; font-size: 15px; line-height: 1.5; }
-    .colis-contenu { display: flex; flex-direction: column; gap: 4px; }
-    .colis-contenu span { font-size: 13px; }
-    .erreur { color: #9a2530; }
+    body { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
+    .reception { width: min(420px, 100%); padding: 28px 24px; text-align: center; background: var(--theme-white); border: 1px solid var(--theme-line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0, 7, 97, 0.12); }
+    .reception img { width: 72px; height: 72px; object-fit: contain; }
+    .reception h1 { margin: 10px 0 6px; color: var(--theme-blue); font-size: 22px; }
+    .reception p { margin: 8px 0; color: var(--theme-muted); font-size: 15px; line-height: 1.5; }
+    .reception .icone { font-size: 46px; color: var(--theme-success); margin: 8px 0; }
+    .reception button, .reception a.bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin-top: 14px; color: #fff; background: var(--theme-blue); border: 0; border-radius: 10px; font: bold 16px Georgia, serif; text-decoration: none; cursor: pointer; }
+    .reception a.bouton.secondaire, .reception button.secondaire { color: var(--theme-blue); background: var(--theme-sand); }
+    .reception a.lien-discret { display: block; margin-top: 16px; color: var(--theme-muted); font-size: 13px; text-decoration: underline; }
+    .erreur { color: #9a2530 !important; }
   </style>
-  <script>window.MANIFESTE = __BOOTSTRAP_JSON__;</script>
+  <script>window.RECEPTION = __BOOTSTRAP_JSON__;</script>
 </head>
 <body>
-  <main class="colis" id="colis"></main>
+  <main class="reception" id="reception"></main>
   <script>
     (function () {
-      var m = window.MANIFESTE || {};
-      var hote = document.getElementById('colis');
+      var r = window.RECEPTION || {};
+      var hote = document.getElementById('reception');
+      var logo = '<img src="https://drive.google.com/thumbnail?id=1FR8lKfSS-20CdkOoz4Sof3axGMiInerq&sz=w200" alt="Boutique GDB">';
       function echapper(v) { return String(v || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-      var logo = '<img src="https://drive.google.com/thumbnail?id=1FR8lKfSS-20CdkOoz4Sof3axGMiInerq&sz=w120" alt="">';
-      if (!m.valide) {
-        hote.innerHTML = '<div class="colis-entete">' + logo + '<h1>Colis inconnu</h1></div><p class="erreur">Cette référence ne correspond à aucune commande.</p>';
+      function merci(lienAvis) {
+        hote.innerHTML = logo + '<div class="icone"><i class="fa-solid fa-circle-check"></i></div><h1>Merci !</h1>' +
+          '<p>La réception de votre commande <strong>' + echapper(r.reference) + '</strong> est confirmée.</p>' +
+          (lienAvis ? '<a class="bouton secondaire" href="' + echapper(lienAvis) + '"><i class="fa-solid fa-star"></i> Donner mon avis sur les articles</a>' : '');
+      }
+      if (!r.valide) {
+        hote.innerHTML = logo + '<h1>Lien invalide</h1><p class="erreur">Ce QR code ne correspond à aucune commande. Vérifiez qu\'il provient bien de votre colis.</p>';
         return;
       }
-      hote.innerHTML =
-        '<div class="colis-entete">' + logo + '<h1>Boutique GDB : ' + echapper(m.reference) + '</h1></div>' +
-        '<div class="colis-bloc"><h2>' + (m.relais ? 'Point relais' : 'Destinataire') + '</h2><p><strong>' + echapper(m.destinataire) + '</strong><br>' +
-          (m.lignes || []).map(echapper).join('<br>') +
-          (m.telephone ? '<br>Tél. ' + echapper(m.telephone) : '') + '</p></div>' +
-        (m.contenu && m.contenu.length
-          ? '<div class="colis-bloc"><h2>Contenu (' + m.contenu.length + ' article' + (m.contenu.length > 1 ? 's' : '') + ')</h2><div class="colis-contenu">' +
-            m.contenu.map(function (l) { return '<span>• ' + echapper(l.nom) + (l.option ? ' (' + echapper(l.option) + ')' : '') + ' × ' + echapper(l.quantite) + '</span>'; }).join('') + '</div></div>'
-          : '') +
-        '<div class="colis-bloc"><h2>Contact vendeur</h2><p>' + echapper(m.contactVendeur) + '</p></div>';
+      if (r.annulee) {
+        hote.innerHTML = logo + '<h1>Commande annulée</h1><p>La commande ' + echapper(r.reference) + ' a été annulée.</p>';
+        return;
+      }
+      if (r.dejaLivree) { merci(''); return; }
+
+      function confirmer(bouton) {
+        if (bouton) bouton.disabled = true;
+        google.script.run
+          .withSuccessHandler(function (res) { merci(res && res.lienAvis); })
+          .withFailureHandler(function (e) {
+            if (bouton) bouton.disabled = false;
+            var p = document.getElementById('erreur');
+            if (p) { p.textContent = (e && e.message) || 'Erreur, réessayez.'; p.hidden = false; }
+          })
+          .confirmerReceptionColis(r.reference, r.jeton || '');
+      }
+
+      // Lien "mon colis n'est pas arrivé" (envoyé par e-mail, jamais sur le
+      // colis lui-même) : AUCUNE confirmation de réception ici, seulement un
+      // signalement au vendeur.
+      if (r.probleme) {
+        hote.innerHTML = logo + '<h1>Votre colis n\'est pas arrivé ?</h1>' +
+          '<p>Prévenez la boutique en un geste : nous vérifierons le suivi et vous recontacterons si besoin.</p>' +
+          '<button type="button" id="signaler"><i class="fa-solid fa-triangle-exclamation"></i> Signaler que mon colis n\'est pas arrivé</button>' +
+          '<a class="lien-discret" id="pourtant-recu" href="#">En fait, je l\'ai bien reçu</a>' +
+          '<p class="erreur" id="erreur" hidden></p>';
+        document.getElementById('signaler').addEventListener('click', function () {
+          var bouton = this;
+          bouton.disabled = true;
+          google.script.run
+            .withSuccessHandler(function () {
+              hote.innerHTML = logo + '<div class="icone"><i class="fa-solid fa-circle-check"></i></div><h1>C\'est noté</h1><p>La boutique a été prévenue pour la commande ' + echapper(r.reference) + ' et reviendra vers vous rapidement.</p>';
+            })
+            .withFailureHandler(function (e) { bouton.disabled = false; var p = document.getElementById('erreur'); p.textContent = (e && e.message) || 'Erreur, réessayez.'; p.hidden = false; })
+            .signalerColisNonRecu(r.reference, r.jeton || '');
+        });
+        document.getElementById('pourtant-recu').addEventListener('click', function (e) { e.preventDefault(); confirmer(null); });
+        return;
+      }
+
+      // Cas normal (QR du bordereau, glissé dans le colis) : UN SEUL geste.
+      hote.innerHTML = logo + '<h1>Votre colis est arrivé ?</h1>' +
+        '<p>' + (r.prenom ? 'Bonjour ' + echapper(r.prenom) + ', c' : 'C') + 'onfirmez la réception de la commande <strong>' + echapper(r.reference) + '</strong> en un seul geste.</p>' +
+        '<button type="button" id="confirmer"><i class="fa-solid fa-box-open"></i> Je confirme la réception</button>' +
+        '<p class="erreur" id="erreur" hidden></p>';
+      document.getElementById('confirmer').addEventListener('click', function () { confirmer(this); });
     })();
   </script>
 </body>

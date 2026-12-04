@@ -381,7 +381,10 @@
 
   <base target="_top">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Montserrat:wght@400;500;600;700&display=swap">
+<style>
   /* ============================================
      THÈME COMMUN - Boutique GDB
      Appliqué à toutes les pages (Admin, Vendeur, Boutique)
@@ -433,7 +436,21 @@
        contenu pourrait sinon commencer sous le bandeau (logo 48px + 14px de
        padding haut/bas + marge de securite). */
     --theme-header-height: 84px;
-    
+
+    /* Typographie officielle de la fédération (logo/polices partagés par
+       Martin) : Tan Ashford pour les titres n'existe pas en version web
+       libre (verifie aupres de Google Fonts : "font family not found" —
+       c'est une police payante de fonderie, pas question de l'heberger
+       sans licence) ; on utilise donc l'alternative que Martin avait lui
+       meme proposee en repli, DM Serif Display (meme famille que le titre
+       du magazine "Toujours !"), avec Montserrat pour le texte courant.
+       Chargees via Google Fonts avec display=swap (voir le <link> dans ce
+       meme fichier include en premier sur toutes les pages) : le texte
+       s'affiche tout de suite dans la police de repli, sans jamais
+       bloquer le premier affichage. */
+    --font-heading: "DM Serif Display", Georgia, serif;
+    --font-body: "Montserrat", Arial, Helvetica, sans-serif;
+
     /* Aliases pour compatibilité */
     --admin-blue: var(--theme-blue);
     --admin-ink: var(--theme-ink);
@@ -673,7 +690,7 @@
     margin: 0;
     color: var(--theme-ink);
     background: radial-gradient(circle at top right, rgba(239, 227, 196, 0.8), transparent 31rem), var(--theme-surface);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
     /* Chiffres "alignes" (tous de la hauteur des majuscules) plutot que les
        chiffres elzeviriens par defaut de Georgia, ou "11" parait deux fois
        plus petit que "35" : prix, stocks et montants deviennent reguliers.
@@ -714,14 +731,14 @@
   h1, h2, h3, h4, h5, h6 {
     margin: 0;
     color: var(--theme-blue);
-    font-family: Georgia, serif;
+    font-family: var(--font-heading);
     font-weight: normal;
   }
 
   p {
     margin: 0;
     color: var(--theme-ink);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   strong, b {
@@ -929,7 +946,7 @@
     border-radius: var(--radius-field);
     /* Proprietes detaillees et non le raccourci "font:", qui remettait les
        chiffres elzeviriens (il reinitialise aussi font-variant-numeric). */
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
     font-size: 16px;
     font-style: normal;
     font-weight: normal;
@@ -952,7 +969,7 @@
   a {
     color: var(--theme-blue);
     text-decoration: none;
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   a:hover {
@@ -1125,7 +1142,7 @@
     background: var(--theme-blue);
     border-radius: var(--radius-field);
     box-shadow: 0 14px 36px rgba(0, 7, 97, 0.24);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   .toast.is-visible,
@@ -2623,82 +2640,74 @@
 </style>
   <style>
     body { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
-    .reception { width: min(420px, 100%); padding: 28px 24px; text-align: center; background: var(--theme-white); border: 1px solid var(--theme-line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0, 7, 97, 0.12); }
-    .reception img { width: 72px; height: 72px; object-fit: contain; }
-    .reception h1 { margin: 10px 0 6px; color: var(--theme-blue); font-size: 22px; }
-    .reception p { margin: 8px 0; color: var(--theme-muted); font-size: 15px; line-height: 1.5; }
-    .reception .icone { font-size: 46px; color: var(--theme-success); margin: 8px 0; }
-    .reception button, .reception a.bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin-top: 14px; color: #fff; background: var(--theme-blue); border: 0; border-radius: 10px; font: bold 16px Georgia, serif; text-decoration: none; cursor: pointer; }
-    .reception a.bouton.secondaire, .reception button.secondaire { color: var(--theme-blue); background: var(--theme-sand); }
-    .reception a.lien-discret { display: block; margin-top: 16px; color: var(--theme-muted); font-size: 13px; text-decoration: underline; }
+    .rupture { width: min(460px, 100%); padding: 26px 22px; text-align: center; background: var(--theme-white); border: 1px solid var(--theme-line); border-radius: 16px; box-shadow: 0 18px 48px rgba(0, 7, 97, 0.12); }
+    .rupture img { width: 64px; height: 64px; object-fit: contain; }
+    .rupture h1 { margin: 10px 0 6px; color: var(--theme-blue); font-size: 21px; }
+    .rupture p { margin: 8px 0; color: var(--theme-muted); font-size: 15px; line-height: 1.5; }
+    .rupture .article { padding: 10px 12px; color: var(--theme-blue); background: var(--theme-sand); border-radius: 10px; font-weight: bold; }
+    .rupture .icone { margin: 8px 0; color: var(--theme-success); font-size: 44px; }
+    .rupture .choix { display: grid; gap: 10px; margin-top: 16px; }
+    .rupture .choix button { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 12px; padding: 12px 14px; color: var(--theme-blue); text-align: left; background: #fff; border: 2px solid var(--theme-line); border-radius: 12px; font: inherit; cursor: pointer; }
+    .rupture .choix button:hover:not(:disabled) { border-color: var(--theme-blue); }
+    .rupture .choix button i { font-size: 20px; text-align: center; }
+    .rupture .choix button strong { display: block; font-size: 15px; }
+    .rupture .choix button small { color: var(--theme-muted); font-size: 12px; line-height: 1.35; }
+    .rupture .choix button.is-choisi { border-color: var(--theme-success); background: #f0f9f2; }
     .erreur { color: #9a2530 !important; }
   </style>
-  <script>window.RECEPTION = __BOOTSTRAP_JSON__;</script>
+  <script>window.RUPTURE = __BOOTSTRAP_JSON__;</script>
 </head>
 <body>
-  <main class="reception" id="reception"></main>
+  <main class="rupture" id="rupture"></main>
   <script>
     (function () {
-      var r = window.RECEPTION || {};
-      var hote = document.getElementById('reception');
+      var r = window.RUPTURE || {};
+      var hote = document.getElementById('rupture');
       var logo = '<img src="https://drive.google.com/thumbnail?id=1FR8lKfSS-20CdkOoz4Sof3axGMiInerq&sz=w200" alt="Boutique GDB">';
       function echapper(v) { return String(v || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-      function merci(lienAvis) {
-        hote.innerHTML = logo + '<div class="icone"><i class="fa-solid fa-circle-check"></i></div><h1>Merci !</h1>' +
-          '<p>La réception de votre commande <strong>' + echapper(r.reference) + '</strong> est confirmée.</p>' +
-          (lienAvis ? '<a class="bouton secondaire" href="' + echapper(lienAvis) + '"><i class="fa-solid fa-star"></i> Donner mon avis sur les articles</a>' : '');
+      function euros(n) { return Number(n || 0).toFixed(2).replace('.', ',') + ' €'; }
+      var PHRASES = {
+        rembourser: 'Vous serez remboursé(e) : la boutique effectue le remboursement et vous prévient.',
+        avoir: 'Vous recevrez un avoir, déduit automatiquement de votre prochaine commande.',
+        attendre: 'Nous vous enverrons l\'article dès qu\'il sera réapprovisionné.'
+      };
+      function merci(choix) {
+        hote.innerHTML = logo + '<div class="icone"><i class="fa-solid fa-circle-check"></i></div><h1>C\'est noté, merci !</h1><p>' + echapper(PHRASES[choix] || '') + '</p>' +
+          '<p>Vous pouvez fermer cette page. Un changement d\'avis ? Rouvrez le lien de l\'e-mail tant que la boutique n\'a pas traité votre demande.</p>';
       }
       if (!r.valide) {
-        hote.innerHTML = logo + '<h1>Lien invalide</h1><p class="erreur">Ce QR code ne correspond à aucune commande. Vérifiez qu\'il provient bien de votre colis.</p>';
+        hote.innerHTML = logo + '<h1>Lien invalide</h1><p class="erreur">Ce lien ne correspond à aucune demande. Utilisez celui de l\'e-mail reçu.</p>';
         return;
       }
-      if (r.annulee) {
-        hote.innerHTML = logo + '<h1>Commande annulée</h1><p>La commande ' + echapper(r.reference) + ' a été annulée.</p>';
+      if (r.cloture) {
+        hote.innerHTML = logo + '<h1>Demande déjà traitée</h1><p>La boutique a déjà donné suite à cette demande (commande ' + echapper(r.reference) + '). Pour toute question, répondez à l\'e-mail reçu.</p>';
         return;
       }
-      if (r.dejaLivree) { merci(''); return; }
-
-      function confirmer(bouton) {
-        if (bouton) bouton.disabled = true;
-        google.script.run
-          .withSuccessHandler(function (res) { merci(res && res.lienAvis); })
-          .withFailureHandler(function (e) {
-            if (bouton) bouton.disabled = false;
-            var p = document.getElementById('erreur');
-            if (p) { p.textContent = (e && e.message) || 'Erreur, réessayez.'; p.hidden = false; }
-          })
-          .confirmerReceptionColis(r.reference, r.jeton || '');
-      }
-
-      // Lien "mon colis n'est pas arrivé" (envoyé par e-mail, jamais sur le
-      // colis lui-même) : AUCUNE confirmation de réception ici, seulement un
-      // signalement au vendeur.
-      if (r.probleme) {
-        hote.innerHTML = logo + '<h1>Votre colis n\'est pas arrivé ?</h1>' +
-          '<p>Prévenez la boutique en un geste : nous vérifierons le suivi et vous recontacterons si besoin.</p>' +
-          '<button type="button" id="signaler"><i class="fa-solid fa-triangle-exclamation"></i> Signaler que mon colis n\'est pas arrivé</button>' +
-          '<a class="lien-discret" id="pourtant-recu" href="#">En fait, je l\'ai bien reçu</a>' +
-          '<p class="erreur" id="erreur" hidden></p>';
-        document.getElementById('signaler').addEventListener('click', function () {
-          var bouton = this;
-          bouton.disabled = true;
+      hote.innerHTML = logo + '<h1>Article en rupture de stock</h1>' +
+        '<p>Désolés, votre commande <strong>' + echapper(r.reference) + '</strong> contient un article qui n\'est pas disponible pour le moment :</p>' +
+        '<p class="article">' + echapper(r.article) + ' × ' + echapper(r.quantite) + ' · ' + euros(r.montant) + '</p>' +
+        '<p>Que préférez-vous ?</p>' +
+        '<div class="choix">' +
+        '<button type="button" data-choix="rembourser"><i class="fa-solid fa-money-bill-transfer"></i><span><strong>Être remboursé(e)</strong><small>Le vendeur vous rembourse ' + euros(r.montant) + '.</small></span></button>' +
+        '<button type="button" data-choix="avoir"><i class="fa-solid fa-ticket"></i><span><strong>Recevoir un avoir</strong><small>' + euros(r.montant) + ' déduits de votre prochaine commande.</small></span></button>' +
+        '<button type="button" data-choix="attendre"><i class="fa-solid fa-truck-ramp-box"></i><span><strong>Recevoir l\'article plus tard</strong><small>Envoi dès que l\'article est réapprovisionné.</small></span></button>' +
+        '</div><p class="erreur" id="erreur" hidden></p>';
+      var courant = r.choix;
+      if (courant) { var b = hote.querySelector('[data-choix="' + courant + '"]'); if (b) b.classList.add('is-choisi'); }
+      hote.querySelectorAll('button[data-choix]').forEach(function (bouton) {
+        bouton.addEventListener('click', function () {
+          hote.querySelectorAll('button[data-choix]').forEach(function (b) { b.disabled = true; });
           google.script.run
-            .withSuccessHandler(function () {
-              hote.innerHTML = logo + '<div class="icone"><i class="fa-solid fa-circle-check"></i></div><h1>C\'est noté</h1><p>La boutique a été prévenue pour la commande ' + echapper(r.reference) + ' et reviendra vers vous rapidement.</p>';
+            .withSuccessHandler(function () { merci(bouton.getAttribute('data-choix')); })
+            .withFailureHandler(function (e) {
+              hote.querySelectorAll('button[data-choix]').forEach(function (b) { b.disabled = false; });
+              var p = document.getElementById('erreur');
+              p.textContent = (e && e.message) || 'Erreur, réessayez.';
+              p.hidden = false;
             })
-            .withFailureHandler(function (e) { bouton.disabled = false; var p = document.getElementById('erreur'); p.textContent = (e && e.message) || 'Erreur, réessayez.'; p.hidden = false; })
-            .signalerColisNonRecu(r.reference, r.jeton || '');
+            .choisirOptionRupture(r.ru, bouton.getAttribute('data-choix'));
         });
-        document.getElementById('pourtant-recu').addEventListener('click', function (e) { e.preventDefault(); confirmer(null); });
-        return;
-      }
-
-      // Cas normal (QR du bordereau, glissé dans le colis) : UN SEUL geste.
-      hote.innerHTML = logo + '<h1>Votre colis est arrivé ?</h1>' +
-        '<p>' + (r.prenom ? 'Bonjour ' + echapper(r.prenom) + ', c' : 'C') + 'onfirmez la réception de la commande <strong>' + echapper(r.reference) + '</strong> en un seul geste.</p>' +
-        '<button type="button" id="confirmer"><i class="fa-solid fa-box-open"></i> Je confirme la réception</button>' +
-        '<p class="erreur" id="erreur" hidden></p>';
-      document.getElementById('confirmer').addEventListener('click', function () { confirmer(this); });
+      });
     })();
   </script>
 </body>

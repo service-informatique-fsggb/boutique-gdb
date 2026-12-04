@@ -381,7 +381,10 @@
 
   <base target="_top">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Montserrat:wght@400;500;600;700&display=swap">
+<style>
   /* ============================================
      THÈME COMMUN - Boutique GDB
      Appliqué à toutes les pages (Admin, Vendeur, Boutique)
@@ -433,7 +436,21 @@
        contenu pourrait sinon commencer sous le bandeau (logo 48px + 14px de
        padding haut/bas + marge de securite). */
     --theme-header-height: 84px;
-    
+
+    /* Typographie officielle de la fédération (logo/polices partagés par
+       Martin) : Tan Ashford pour les titres n'existe pas en version web
+       libre (verifie aupres de Google Fonts : "font family not found" —
+       c'est une police payante de fonderie, pas question de l'heberger
+       sans licence) ; on utilise donc l'alternative que Martin avait lui
+       meme proposee en repli, DM Serif Display (meme famille que le titre
+       du magazine "Toujours !"), avec Montserrat pour le texte courant.
+       Chargees via Google Fonts avec display=swap (voir le <link> dans ce
+       meme fichier include en premier sur toutes les pages) : le texte
+       s'affiche tout de suite dans la police de repli, sans jamais
+       bloquer le premier affichage. */
+    --font-heading: "DM Serif Display", Georgia, serif;
+    --font-body: "Montserrat", Arial, Helvetica, sans-serif;
+
     /* Aliases pour compatibilité */
     --admin-blue: var(--theme-blue);
     --admin-ink: var(--theme-ink);
@@ -673,7 +690,7 @@
     margin: 0;
     color: var(--theme-ink);
     background: radial-gradient(circle at top right, rgba(239, 227, 196, 0.8), transparent 31rem), var(--theme-surface);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
     /* Chiffres "alignes" (tous de la hauteur des majuscules) plutot que les
        chiffres elzeviriens par defaut de Georgia, ou "11" parait deux fois
        plus petit que "35" : prix, stocks et montants deviennent reguliers.
@@ -714,14 +731,14 @@
   h1, h2, h3, h4, h5, h6 {
     margin: 0;
     color: var(--theme-blue);
-    font-family: Georgia, serif;
+    font-family: var(--font-heading);
     font-weight: normal;
   }
 
   p {
     margin: 0;
     color: var(--theme-ink);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   strong, b {
@@ -929,7 +946,7 @@
     border-radius: var(--radius-field);
     /* Proprietes detaillees et non le raccourci "font:", qui remettait les
        chiffres elzeviriens (il reinitialise aussi font-variant-numeric). */
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
     font-size: 16px;
     font-style: normal;
     font-weight: normal;
@@ -952,7 +969,7 @@
   a {
     color: var(--theme-blue);
     text-decoration: none;
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   a:hover {
@@ -1125,7 +1142,7 @@
     background: var(--theme-blue);
     border-radius: var(--radius-field);
     box-shadow: 0 14px 36px rgba(0, 7, 97, 0.24);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   .toast.is-visible,
@@ -2780,7 +2797,7 @@
     margin: 0;
     color: var(--admin-ink);
     background: radial-gradient(circle at top right, rgba(239, 227, 196, .8), transparent 31rem), var(--admin-surface);
-    font-family: Georgia, serif;
+    font-family: var(--font-body);
   }
 
   .admin-shell { width: min(1480px, calc(100% - 40px)); margin: 0 auto; padding: 28px 0 48px; }
