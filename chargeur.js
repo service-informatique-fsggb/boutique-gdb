@@ -16,7 +16,7 @@
 */
 (function () {
   var EXEC = "https://script.google.com/macros/s/AKfycbwW5GeOkiFxzGFXulOqIjNqGaZEMEk8QnHiHujMLhS59MN09ECAXTZITMmCuFcn3aLD/exec";
-  var PAGES = {"client":"pages/client.4f9a33bf64.html","vendeur":"pages/vendeur.800d62051e.html","admin":"pages/admin.cfce5723c5.html","paiement":"pages/paiement.834baf4e36.html","reception":"pages/reception.ae54e75e58.html","colis":"pages/colis.b5ff3a53db.html","rupture":"pages/rupture.735b42cbb2.html","avis":"pages/avis.94f70a8a4d.html","vendeur-autotest":"pages/vendeur-autotest.800d62051e.html"};
+  var PAGES = {"client":"pages/client.365a07cbd9.html","vendeur":"pages/vendeur.800d62051e.html","admin":"pages/admin.cfce5723c5.html","paiement":"pages/paiement.be2a2bd8c6.html","reception":"pages/reception.ae54e75e58.html","colis":"pages/colis.b5ff3a53db.html","rupture":"pages/rupture.735b42cbb2.html","avis":"pages/avis.94f70a8a4d.html","vendeur-autotest":"pages/vendeur-autotest.800d62051e.html"};
   var RACINE = new URL(".", document.currentScript.src).href;
   var CACHE_GABARITS = "boutique-gdb-gabarits";
   var CLE_DONNEES = "boutique-gdb-donnees-";   // + nom de l'instantane

@@ -3494,30 +3494,6 @@
     gap: 14px;
   }
 
-  /* Recherche VRAIMENT centree (10/12/2026, signale par JB) : avec
-     justify-content: space-between, la recherche occupe l'espace restant
-     entre logo et actions, qui n'ont jamais la meme largeur (logo+titre vs
-     Tutoriel/Se connecter/Mon compte/Mon panier) — son centre suivait donc
-     le MILIEU DE CET ESPACE, pas celui de la page. En donnant aux deux
-     blocs la meme largeur flexible (1 1 0), le centre de l'espace restant
-     coincide desormais avec le centre reel de l'en-tete, quel que soit le
-     contenu (connecte ou non, panier vide ou non). Change seulement la
-     largeur des BOITES, pas l'alignement du logo (toujours a gauche) ni des
-     actions (toujours a droite, flex-end). */
-  @media (min-width: 821px) {
-    .brand-block {
-      flex: 1 1 0;
-      min-width: 0;
-    }
-    .shop-header-actions {
-      flex: 1 1 0;
-      justify-content: flex-end;
-    }
-    .shop-header-search {
-      flex: 0 1 480px;
-    }
-  }
-
   /* Recherche deplacee du panneau lateral vers l'en-tete, entre le logo et
      les actions (compte/panier) : plus visible, plus centrale, a la maniere
      des sites marchands classiques. */
@@ -3562,6 +3538,35 @@
   @media (max-width: 820px) {
     .shop-header-search {
       display: none;
+    }
+  }
+
+  /* Recherche VRAIMENT centree (10/12/2026, signale par JB) : avec
+     justify-content: space-between, la recherche occupe l'espace restant
+     entre logo et actions, qui n'ont jamais la meme largeur (logo+titre vs
+     Tutoriel/Se connecter/Mon compte/Mon panier) — son centre suivait donc
+     le MILIEU DE CET ESPACE, pas celui de la page. En donnant aux deux
+     blocs la meme largeur flexible (1 1 0) et a la recherche flex-grow:0
+     (sinon elle concourt a egalite avec les deux autres pour l'espace
+     restant, et reste decentree), le centre de l'espace restant coincide
+     desormais avec le centre reel de l'en-tete, quel que soit le contenu
+     (connecte ou non, panier vide ou non). DOIT rester apres la regle de
+     base .shop-header-search ci-dessus (meme specificite : sinon c'est
+     elle qui gagne en cascade, comme verifie en direct le 10/12/2026 — ne
+     pas la remonter avant). Change seulement la largeur des BOITES, pas
+     l'alignement du logo (toujours a gauche) ni des actions (toujours a
+     droite, flex-end). */
+  @media (min-width: 821px) {
+    .brand-block {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .shop-header-actions {
+      flex: 1 1 0;
+      justify-content: flex-end;
+    }
+    .shop-header-search {
+      flex: 0 1 480px;
     }
   }
 
