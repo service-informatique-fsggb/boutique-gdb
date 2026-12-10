@@ -2934,18 +2934,28 @@
      elle qui gagne en cascade, comme verifie en direct le 10/12/2026 — ne
      pas la remonter avant). Change seulement la largeur des BOITES, pas
      l'alignement du logo (toujours a gauche) ni des actions (toujours a
-     droite, flex-end). */
+     droite). PREMIER ESSAI (largeurs flexibles egales 1 1 0) abandonne :
+     sans contenu de meme largeur des deux cotes, l'un des deux blocs finit
+     par toucher sa largeur minimale de contenu (texte des boutons) avant
+     l'autre, et la recherche reste decentree (verifie en direct). Grille a
+     3 colonnes a la place : la colonne du milieu (auto) n'est large que de
+     ce qu'il faut a la recherche, les deux colonnes 1fr se partagent le
+     reste A EGALITE quel que soit leur propre contenu — centrage garanti,
+     et chaque bloc reste a sa taille naturelle (aucun risque de boutons
+     coupes). */
   @media (min-width: 821px) {
-    .brand-block {
-      flex: 1 1 0;
-      min-width: 0;
+    .shop-header {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
     }
-    .shop-header-actions {
-      flex: 1 1 0;
-      justify-content: flex-end;
+    .brand-block {
+      justify-self: start;
     }
     .shop-header-search {
-      flex: 0 1 480px;
+      justify-self: center;
+    }
+    .shop-header-actions {
+      justify-self: end;
     }
   }
 
