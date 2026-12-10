@@ -3494,6 +3494,30 @@
     gap: 14px;
   }
 
+  /* Recherche VRAIMENT centree (10/12/2026, signale par JB) : avec
+     justify-content: space-between, la recherche occupe l'espace restant
+     entre logo et actions, qui n'ont jamais la meme largeur (logo+titre vs
+     Tutoriel/Se connecter/Mon compte/Mon panier) — son centre suivait donc
+     le MILIEU DE CET ESPACE, pas celui de la page. En donnant aux deux
+     blocs la meme largeur flexible (1 1 0), le centre de l'espace restant
+     coincide desormais avec le centre reel de l'en-tete, quel que soit le
+     contenu (connecte ou non, panier vide ou non). Change seulement la
+     largeur des BOITES, pas l'alignement du logo (toujours a gauche) ni des
+     actions (toujours a droite, flex-end). */
+  @media (min-width: 821px) {
+    .brand-block {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .shop-header-actions {
+      flex: 1 1 0;
+      justify-content: flex-end;
+    }
+    .shop-header-search {
+      flex: 0 1 480px;
+    }
+  }
+
   /* Recherche deplacee du panneau lateral vers l'en-tete, entre le logo et
      les actions (compte/panier) : plus visible, plus centrale, a la maniere
      des sites marchands classiques. */
@@ -9148,7 +9172,15 @@
   function majFilArianeProduit() {
     if (!articleCourant) return;
     var niveaux = [];
-    var rayon = splitStructuredValues(articleCourant.Categorie)[0];
+    // ATTENTION : Categorie n'est PAS un tag structure comme Lieux/Unites —
+    // splitStructuredValues() le mettait en minuscules ("insignes"), une
+    // valeur qui ne correspondait plus a AUCUNE <option> du select de rayon
+    // (ni a aucun article.Categorie, casse-sensible) : cliquer ce niveau du
+    // fil d'Ariane depuis une fiche produit filtrait alors sur un rayon
+    // inexistant -> catalogue vide ("Aucun article ne correspond a votre
+    // selection"), corrige seulement par un rechargement complet de la page.
+    // On garde ici la CASSE REELLE de la categorie (10/12/2026, signale par JB).
+    var rayon = String(articleCourant.Categorie || "").split(/[|,\n;]/)[0].trim();
     if (rayon) {
       niveaux.push({
         libelle: articleCourant.Categorie,
