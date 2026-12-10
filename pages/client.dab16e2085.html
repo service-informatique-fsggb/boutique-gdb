@@ -7691,6 +7691,7 @@
           <button id="product-favorite-button" class="secondary-action" type="button" onclick="basculerFavoriProduitCourant()"><i class="fa-regular fa-heart"></i> Favori</button>
           <button id="product-share-button" class="secondary-action" type="button" onclick="partagerProduitCourant_()"><i class="fa-solid fa-share-nodes"></i> Partager</button>
         </div>
+        <p id="product-commentaire-client" class="product-commentaire-client" hidden></p>
         <details class="product-livraison">
           <summary><i class="fa-solid fa-truck-fast"></i> Livraison et retrait</summary>
           <ul>
@@ -9442,6 +9443,17 @@
     document.getElementById("product-add-button").disabled = stock <= 0;
     mettreAJourBoutonFavori();
     chargerAvisProduit();
+
+    // Commentaire vendeur VISIBLE PAR LE CLIENT (R3, 10/12/2026) : rempli par
+    // le vendeur (champ "CommentaireClient", distinct du commentaire interne
+    // CommentaireVendeur jamais affiche ici), affiche sous l'article
+    // uniquement s'il est rempli — jamais un bloc vide.
+    var commentaireClient = document.getElementById("product-commentaire-client");
+    if (commentaireClient) {
+      var texteCommentaire = (optionCourante.CommentaireClient || "").toString().trim();
+      commentaireClient.textContent = texteCommentaire;
+      commentaireClient.hidden = !texteCommentaire;
+    }
   }
 
   // Affiche la note moyenne et les derniers avis pour l'option actuellement
@@ -9516,8 +9528,19 @@
 
     var fiche = getOptionsFichePourArticle(articleCourant, ficheFiltresOverride_());
     // Séparation nette : miniatures « pour votre sélection » puis « autres variantes » (chacune avec son titre).
+    // EXCEPTION (demande JB, 10/12/2026, fiche « Bande de Groupe / Unité ») :
+    // quand le filtre Groupe/Unité LOCAL de la fiche pilote la sélection
+    // (ficheStructureGroupeUnite, un article a tres nombreuses variantes
+    // etiquetees groupe+unite), la grille « Autres variantes » n'a plus lieu
+    // d'etre : pour voir une autre bande le client change simplement le
+    // Groupe ou l'Unite dans les listes deroulantes (qui restent inchangees).
+    // Les filtres du CATALOGUE (cases a cocher, hors fiche) gardent le
+    // comportement d'origine avec les deux groupes de vignettes.
+    var masquerAutresVariantes = !!ficheStructureGroupeUnite;
     var ensembles = fiche.groupes
-      ? [["Pour votre sélection", fiche.groupes.correspondent], ["Autres variantes (hors de votre sélection)", fiche.groupes.autres]]
+      ? (masquerAutresVariantes
+          ? [["", fiche.groupes.correspondent]]
+          : [["Pour votre sélection", fiche.groupes.correspondent], ["Autres variantes (hors de votre sélection)", fiche.groupes.autres]])
       : [["", fiche.options]];
 
     ensembles.forEach(function (ensemble) {
@@ -15780,6 +15803,9 @@ function afficherErreurPaiement(message) {
   .product-card-partenaire i { color: var(--shop-gold, #c8a24a); margin-right: 4px; }
   .product-card-rupture { margin: 2px 0 0; color: #4a4e75; font-size: 13px; font-style: italic; }
   .product-rupture { margin: 0; padding: 10px 12px; border-left: 3px solid var(--shop-gold, #c8a24a); border-radius: 6px; background: #fafbff; color: #2b2d4a; font-size: 14px; line-height: 1.45; }
+  /* Commentaire vendeur visible par le client (R3, 10/12/2026) : note libre
+     sous l'article (conseil, delai, taille...), masquee si vide. */
+  .product-commentaire-client { margin: 0; padding: 10px 12px; border-left: 3px solid var(--shop-blue, #000761); border-radius: 6px; background: #f4f6ff; color: #2b2d4a; font-size: 14px; line-height: 1.45; font-style: italic; }
   #product-interesse-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--shop-gold, #c8a24a); border-radius: 10px; background: var(--shop-sand, #efe3c4); color: var(--shop-blue, #000761); font: inherit; font-weight: bold; cursor: pointer; }
   #product-interesse-button:disabled { opacity: .7; cursor: default; }
   #product-interesse-button[hidden], #product-add-button[hidden], .product-field[hidden] { display: none; }

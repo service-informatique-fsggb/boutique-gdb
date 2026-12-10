@@ -14063,8 +14063,8 @@
         <div class="seller-product-common-image">
           <img id="produit-commun-image" src="" alt="">
           <div>
-            <strong>Image de l'article</strong>
-            <p class="seller-field-hint">Remplace l'image de <em>toutes</em> les variantes d'un coup. Pour n'en changer qu'une seule, cliquez sur sa vignette dans la liste ci-dessous.</p>
+            <strong>Image générale de l'article</strong>
+            <p class="seller-field-hint">Affichée dans le catalogue et sur la fiche produit tant que le client n'a pas choisi de variante, et pour toute variante qui n'a pas sa propre image. Ne modifie jamais l'image déjà mise sur une variante précise (changez-la sur sa propre vignette, dans la liste ci-dessous).</p>
             <button type="button" onclick="ouvrirDialogueImage('produit')"><i class="fa-solid fa-image"></i> Changer l'image de l'article</button>
           </div>
         </div>
@@ -14385,6 +14385,10 @@
         </label>
       </div>
       <div class="seller-form-grid">
+        <label>Commentaire visible par le client (optionnel)
+          <textarea id="article-commentaire-client" rows="2" maxlength="500" placeholder="Conseil, delai, taille... Affiche sous l'article sur la fiche produit, uniquement si rempli."></textarea>
+          <span class="seller-field-hint">Affiche sur la fiche produit, sous cette variante.</span>
+        </label>
         <label>Commentaire vendeur (note interne)
           <textarea id="article-commentaire-vendeur" rows="3" maxlength="2000" placeholder="Note interne a l'equipe (fournisseur, point de vigilance, rappel...) : jamais visible par les clients, mais ChatGDB peut la lire et la modifier a votre demande."></textarea>
           <span class="seller-field-hint">Non affichee sur la fiche produit cote client.</span>
@@ -24207,7 +24211,12 @@
 
     // L'ancienne image est retirée AVANT de charger la nouvelle : sinon la vignette du
     // produit précédent restait affichée jusqu'à l'arrivée de la nouvelle.
-    var urlImageFiche = getDriveThumbnail(variantes[0].lien, 1000);
+    // Image GENERALE du produit (R8, 10/12/2026) : si une variante porte deja
+    // un ImageGenerale (ecrit par "Changer l'image de l'article" ci-dessous),
+    // c'est elle qu'on affiche ici — jamais le Lien propre a la 1re variante,
+    // qui changeait a tort des qu'on touchait a CETTE variante precise.
+    var variantePorteuseImageGenerale = variantes.find(function (v) { return v.imageGenerale; });
+    var urlImageFiche = getDriveThumbnail((variantePorteuseImageGenerale || {}).imageGenerale || variantes[0].lien, 1000);
     ["product-detail-image", "produit-commun-image"].forEach(function (id) {
       var img = document.getElementById(id);
       if (!img) return;
@@ -24751,6 +24760,15 @@
 
   // Nouvelle variante = nouvelle ligne pour le MEME produit : on pre-remplit
   // nom et rayon(s), le vendeur n'a plus qu'a saisir ce qui differe.
+  // L'IMAGE n'est PLUS pre-remplie (corrige le 10/12/2026, suite au signalement
+  // de JB sur « Bande de Groupe / Unite ») : elle etait reprise de la variante
+  // modele, et une tres large majorite des ~80 variantes de ce produit se sont
+  // retrouvees a partager l'image d'UNE SEULE d'entre elles (le vendeur ayant
+  // bien pense a changer Lieu/Unite a chaque nouvelle variante, mais pas
+  // l'image, invisible dans le formulaire tant qu'on ne fait pas defiler).
+  // Une variante sans image propre retombe sur l'image generale de l'article
+  // (completerImagesOptions_, SCRIPT_Boutique.html) : jamais de case vide,
+  // mais plus jamais une AUTRE variante affichee par erreur.
   function ajouterVarianteDepuisFiche() {
     var fiche = sellerState.ficheProduit;
     if (!fiche) return;
@@ -24761,7 +24779,6 @@
       lieux: modele.lieux,
       unites: modele.unites,
       motclef: modele.motclef,
-      lien: modele.lien,
       prix: modele.prix,
       stockAlerte: modele.stockAlerte
     });
@@ -25049,7 +25066,7 @@
       ? "Image de l'article : " + fiche.nom
       : "Image de la variante : " + (variante && variante.description ? variante.description : fiche.nom);
     var avertissement = portee === "produit"
-      ? '<p class="seller-move-dialog-hint"><i class="fa-solid fa-triangle-exclamation"></i> Cette image remplacera celle de <strong>toutes</strong> les variantes de cet article.</p>'
+      ? '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Image générale : affichée par défaut et pour les variantes sans image propre. Les variantes qui ont déjà leur propre image la gardent.</p>'
       : '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Seule cette variante sera modifiée.</p>';
     var apercu = variante ? getDriveThumbnail(variante.lien, 1000) : (document.getElementById("product-detail-image") || {}).src || "";
 
@@ -26907,6 +26924,7 @@
     document.getElementById("article-etiquette").value = article.etiquette || "";
     document.getElementById("article-etiquette-expiration").value = (article.etiquetteExpiration || "").slice(0, 10);
     document.getElementById("article-commentaire-vendeur").value = article.commentaireVendeur || "";
+    document.getElementById("article-commentaire-client").value = article.commentaireClient || "";
     document.getElementById("article-lien").value = article.lien || "";
     document.getElementById("article-image-url").value = "";
     // Pas de lien brut affiche ici : la vignette au-dessus montre deja
@@ -27251,6 +27269,7 @@
       etiquette: document.getElementById("article-etiquette").value,
       etiquetteExpiration: document.getElementById("article-etiquette-expiration").value,
       commentaireVendeur: document.getElementById("article-commentaire-vendeur").value,
+      commentaireClient: document.getElementById("article-commentaire-client").value,
       poids: document.getElementById("article-poids").value,
       lienPartenaire: partenaire ? urlPartenaire.trim() : "",
       libellePartenaire: partenaire ? libellePartenaire : ""
