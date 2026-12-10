@@ -25164,7 +25164,7 @@
       // rouvrant/refermant une fenetre que le vendeur a peut-etre deja
       // quittee pendant l'envoi de l'image.
       fermerDialogueImage();
-      afficherMessageVendeur("Envoi de l'image en cours...", "info");
+      afficherMessageVendeur("Envoi de l'image en cours...", "chargement");
       google.script.run
         .withSuccessHandler(function (dashboard) {
           sellerState.dashboard = dashboard;
@@ -27971,16 +27971,23 @@
   // reellement reussi ou echoue : la fenetre d'edition, elle, s'est deja
   // fermee au moment du clic.
   var _sellerToastTimer = null;
+  // type "chargement" (10/12/2026, demande JB) : roue qui tourne, message
+  // JAMAIS efface tout seul (contrairement a "info", qui disparaissait au
+  // bout de 3s meme si l'envoi d'une image prenait plus longtemps — donnant
+  // l'impression que "ca n'a pas marche" alors que c'etait juste en cours).
+  // Reste affiche jusqu'au prochain appel (succes ou erreur), qui le remplace.
   function afficherMessageVendeur(message, type) {
     var toast = document.getElementById("seller-toast");
     if (!toast) return;
-    type = (type === "success" || type === "error") ? type : "info";
-    toast.textContent = message;
-    toast.className = "seller-toast is-visible seller-toast-" + type;
+    var typeValide = (type === "success" || type === "error" || type === "chargement") ? type : "info";
+    toast.innerHTML = (typeValide === "chargement" ? '<i class="fa-solid fa-spinner fa-spin"></i> ' : "") + escapeHtml(message);
+    toast.className = "seller-toast is-visible seller-toast-" + (typeValide === "chargement" ? "info" : typeValide);
     window.clearTimeout(_sellerToastTimer);
-    _sellerToastTimer = window.setTimeout(function () {
-      toast.classList.remove("is-visible");
-    }, type === "error" ? 6500 : 3000);
+    if (typeValide !== "chargement") {
+      _sellerToastTimer = window.setTimeout(function () {
+        toast.classList.remove("is-visible");
+      }, typeValide === "error" ? 6500 : 3000);
+    }
   }
 
   // Prix à la française : « 1,90 » (virgule, deux décimales), le même partout.

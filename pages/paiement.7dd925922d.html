@@ -6198,6 +6198,26 @@
   .gdb-connexion-sous-titre { margin: 0; color: var(--shop-muted, #6b6f8f); font-size: 15px; line-height: 1.55; }
   #account-panel .gdb-connexion-autres { max-width: 420px; margin: 22px auto 0; }
 
+  /* Connexion unifiee FSGGB (SSO intranet, version statique uniquement). */
+  .connexion-sso-bouton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: min(380px, 100%);
+    min-height: 48px;
+    margin: 0 auto;
+    padding: 0 20px;
+    color: var(--shop-white, #fff);
+    background: var(--shop-blue, #000761);
+    border: 1px solid var(--shop-blue, #000761);
+    border-radius: 10px;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .connexion-sso-bouton:hover { filter: brightness(1.1); }
+
   #connexion-google[hidden] {
     display: none;
   }

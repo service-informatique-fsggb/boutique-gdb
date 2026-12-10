@@ -6819,6 +6819,26 @@
   .gdb-connexion-sous-titre { margin: 0; color: var(--shop-muted, #6b6f8f); font-size: 15px; line-height: 1.55; }
   #account-panel .gdb-connexion-autres { max-width: 420px; margin: 22px auto 0; }
 
+  /* Connexion unifiee FSGGB (SSO intranet, version statique uniquement). */
+  .connexion-sso-bouton {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: min(380px, 100%);
+    min-height: 48px;
+    margin: 0 auto;
+    padding: 0 20px;
+    color: var(--shop-white, #fff);
+    background: var(--shop-blue, #000761);
+    border: 1px solid var(--shop-blue, #000761);
+    border-radius: 10px;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .connexion-sso-bouton:hover { filter: brightness(1.1); }
+
   #connexion-google[hidden] {
     display: none;
   }
@@ -8187,6 +8207,67 @@
     // Un article demandé AVANT la connexion est ajouté maintenant.
     window.setTimeout(reprendreAjoutEnAttente_, 500);
   }
+
+  // --- Connexion unifiee FSGGB (SSO intranet) ------------------------------
+  // UNIQUEMENT sur la version statique GitHub (boutique.fsggb.fr) : la
+  // balise <script src=".../sso.js"> n'est posee que par chargeur.js
+  // (developpement/statique/), jamais presente dans la page servie
+  // directement par Apps Script. window.ScoutHubSSO n'existe donc que la.
+  // Demande explicite de JB (10/12/2026) : remplace entierement Google et
+  // le code par e-mail sur cette version, sans toucher a la version GAS.
+  function ssoActif_() { return typeof window.ScoutHubSSO !== "undefined"; }
+
+  // Jeton d'APPLICATION ScoutHubSSO (jamais une session du portail) envoye
+  // au serveur, qui le verifie aupres de l'intranet (auth.fsggb.workers.dev)
+  // avant d'ouvrir une session boutique classique (creerSessionClient_,
+  // meme regle d'acces @fsggb.fr que la connexion Google existante) :
+  // voir connexionClientSSO, BACK_Admin.js.
+  function appliquerConnexionSSO_(utilisateur) {
+    if (!utilisateur || typeof google === "undefined" || !google.script || !google.script.run) return;
+    var message = document.getElementById("email-verification-message");
+    google.script.run
+      .withSuccessHandler(function (resultat) {
+        if (!resultat || !resultat.email) return;
+        enregistrerConnexionClient_(resultat.email, resultat.session);
+        compteClientCache = null;
+        mettreAJourBoutonCompte();
+        if (resultat.profil && localStorage.getItem("boutiqueGdbDisableAutoFilters") !== "true") {
+          decocherToutesLesCases("lieu-checkboxes");
+          decocherToutesLesCases("unite-checkboxes");
+          appliquerProfilFiltrage(resultat.profil);
+          updateFilterSummary();
+        }
+        if (document.getElementById("account-panel") && document.getElementById("account-panel").classList.contains("is-open")) ouvrirCompteClient();
+      })
+      .withFailureHandler(function (error) {
+        if (message) message.textContent = getErrorMessage(error);
+      })
+      .connexionClientSSO(window.ScoutHubSSO.jeton);
+  }
+
+  // Appele par le bouton "Se connecter avec l'intranet FSGGB" (clic requis :
+  // ScoutHubSSO.login() ouvre une redirection/fenetre, bloquee par le
+  // navigateur si elle ne suit pas directement un geste de la personne).
+  function connecterAvecSSO_() {
+    if (!ssoActif_()) return;
+    var message = document.getElementById("email-verification-message");
+    if (message) message.textContent = "Connexion en cours...";
+    window.ScoutHubSSO.login().then(appliquerConnexionSSO_).catch(function (e) {
+      if (message) message.textContent = getErrorMessage(e);
+    });
+  }
+  window.connecterAvecSSO_ = connecterAvecSSO_;
+
+  // Reconnaissance automatique (silencieuse, sans clic) a l'ouverture de la
+  // page : si l'intranet reconnait deja la personne (ScoutHubSSO.ready) et
+  // qu'aucune session boutique n'est encore active ici, on la connecte tout
+  // de suite — exactement le comportement "a la Google" demande par JB.
+  (function () {
+    if (!ssoActif_()) return;
+    window.ScoutHubSSO.ready.then(function (utilisateur) {
+      if (utilisateur && !getVerifiedEmail()) appliquerConnexionSSO_(utilisateur);
+    });
+  })();
 
   // --- Ajout en attente : l'article choisi avant de se connecter ---
   // Gardé 30 minutes (localStorage, ou mémoire si le navigateur le refuse) pour
@@ -10039,36 +10120,51 @@
 
     var email = getVerifiedEmail();
     if (!email) {
+      // Connexion unifiee FSGGB (SSO intranet) : UNIQUEMENT sur la version
+      // statique GitHub (boutique.fsggb.fr) — window.ScoutHubSSO n'existe que
+      // si chargeur.js a pose sa balise <script>, jamais sur la version Apps
+      // Script, qui garde l'ancien systeme (Google + code e-mail) inchange.
+      // Demande explicite de JB (10/12/2026) : plus de Google ni de code
+      // e-mail direct sur cette version, uniquement l'intranet.
       panel.innerHTML = [
         '<div class="shop-full-window-card account-panel-card" role="dialog" aria-modal="true" aria-labelledby="account-panel-title">',
         enteteComptePanel_("Connexion", "fa-user"),
         '<div class="account-panel-body">',
         motif ? '  <p class="account-login-notice"><i class="fa-solid fa-circle-info"></i> ' + escapeHtml(motif) + '</p>' : '',
-        '  <div class="gdb-connexion-accueil">',
-        '    <h2 class="gdb-connexion-titre">Bienvenue</h2>',
-        '    <p class="gdb-connexion-sous-titre">Connectez-vous en un clic avec votre compte Google <strong>@fsggb.fr</strong> pour commander et retrouver votre historique, vos statistiques et vos favoris.</p>',
-        '  </div>',
-        '  <div id="connexion-google" hidden></div>',
-        '  <details class="gdb-connexion-autres">',
-        '  <summary>Pas de compte Google ? Recevoir un code par e-mail</summary>',
-        '  <div class="gdb-connexion-autres-corps">',
-        '  <form class="access-form" onsubmit="demanderVerificationEmail(event)">',
-        '    <input id="login-email" type="email" placeholder="prenom.nom@fsggb.fr" autocomplete="email" required>',
-        '    <button type="submit"><i class="fa-solid fa-envelope-circle-check"></i> Recevoir le code et le lien</button>',
-        '    <p id="email-verification-message" class="access-message"></p>',
-        '  </form>',
-        '  <form class="access-form" id="code-form" hidden onsubmit="validerCodeEmail(event)">',
-        '    <label for="login-code">Code à 6 chiffres reçu par e-mail</label>',
-        '    <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required>',
-        '    <button type="submit"><i class="fa-solid fa-key"></i> Valider le code</button>',
-        '    <p id="code-message" class="access-message"></p>',
-        '  </form>',
-        '  </div>',
-        '  </details>',
+        ssoActif_() ? [
+          '  <div class="gdb-connexion-accueil">',
+          '    <h2 class="gdb-connexion-titre">Bienvenue</h2>',
+          '    <p class="gdb-connexion-sous-titre">Connectez-vous avec votre compte de l\'intranet de la fédération <strong>@fsggb.fr</strong> pour commander et retrouver votre historique, vos statistiques et vos favoris.</p>',
+          '  </div>',
+          '  <button type="button" class="connexion-sso-bouton" onclick="connecterAvecSSO_()"><i class="fa-solid fa-right-to-bracket"></i> Se connecter avec l\'intranet FSGGB</button>',
+          '  <p id="email-verification-message" class="access-message"></p>'
+        ].join("\n") : [
+          '  <div class="gdb-connexion-accueil">',
+          '    <h2 class="gdb-connexion-titre">Bienvenue</h2>',
+          '    <p class="gdb-connexion-sous-titre">Connectez-vous en un clic avec votre compte Google <strong>@fsggb.fr</strong> pour commander et retrouver votre historique, vos statistiques et vos favoris.</p>',
+          '  </div>',
+          '  <div id="connexion-google" hidden></div>',
+          '  <details class="gdb-connexion-autres">',
+          '  <summary>Pas de compte Google ? Recevoir un code par e-mail</summary>',
+          '  <div class="gdb-connexion-autres-corps">',
+          '  <form class="access-form" onsubmit="demanderVerificationEmail(event)">',
+          '    <input id="login-email" type="email" placeholder="prenom.nom@fsggb.fr" autocomplete="email" required>',
+          '    <button type="submit"><i class="fa-solid fa-envelope-circle-check"></i> Recevoir le code et le lien</button>',
+          '    <p id="email-verification-message" class="access-message"></p>',
+          '  </form>',
+          '  <form class="access-form" id="code-form" hidden onsubmit="validerCodeEmail(event)">',
+          '    <label for="login-code">Code à 6 chiffres reçu par e-mail</label>',
+          '    <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required>',
+          '    <button type="submit"><i class="fa-solid fa-key"></i> Valider le code</button>',
+          '    <p id="code-message" class="access-message"></p>',
+          '  </form>',
+          '  </div>',
+          '  </details>'
+        ].join("\n"),
         '</div>',
         '</div>'
       ].join("\n");
-      proposerConnexionRapide();
+      if (!ssoActif_()) proposerConnexionRapide();
       return;
     }
 

@@ -16,7 +16,7 @@
 */
 (function () {
   var EXEC = "https://script.google.com/macros/s/AKfycbwW5GeOkiFxzGFXulOqIjNqGaZEMEk8QnHiHujMLhS59MN09ECAXTZITMmCuFcn3aLD/exec";
-  var PAGES = {"client":"pages/client.973ba53ee7.html","vendeur":"pages/vendeur.800d62051e.html","admin":"pages/admin.cfce5723c5.html","paiement":"pages/paiement.3b9abb2d52.html","reception":"pages/reception.ae54e75e58.html","colis":"pages/colis.b5ff3a53db.html","rupture":"pages/rupture.735b42cbb2.html","avis":"pages/avis.94f70a8a4d.html","vendeur-autotest":"pages/vendeur-autotest.800d62051e.html"};
+  var PAGES = {"client":"pages/client.453772788d.html","vendeur":"pages/vendeur.b64db5ad7a.html","admin":"pages/admin.cfce5723c5.html","paiement":"pages/paiement.7dd925922d.html","reception":"pages/reception.ae54e75e58.html","colis":"pages/colis.b5ff3a53db.html","rupture":"pages/rupture.735b42cbb2.html","avis":"pages/avis.94f70a8a4d.html","vendeur-autotest":"pages/vendeur-autotest.b64db5ad7a.html"};
   var RACINE = new URL(".", document.currentScript.src).href;
   var CACHE_GABARITS = "boutique-gdb-gabarits";
   var CLE_DONNEES = "boutique-gdb-donnees-";   // + nom de l'instantane
@@ -127,7 +127,7 @@
       .replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
   }
 
-  function assembler(html, bootstrap) {
+  function assembler(html, bootstrap, page) {
     // Adresse de la boutique pour les liens que la page fabrique elle-meme
     // (elle tourne dans un cadre about:srcdoc, sans adresse propre). Le hash
     // initial (#route) est transmis de la meme facon : un cadre srcdoc n'a
@@ -135,7 +135,18 @@
     // "about:srcdoc"), donc gdbNav_ (SCRIPT_Stockage.html) lit cette variable
     // au demarrage au lieu de window.location.hash.
     var racine = "<script>window.URL_RACINE_BOUTIQUE = " + jsonPourScript(RACINE) + ";" +
-      "window.GDB_HASH_INITIALE = " + jsonPourScript(location.hash.replace(/^#/, "")) + ";</script>";
+      "window.GDB_HASH_INITIALE = " + jsonPourScript(location.hash.replace(/^#/, "")) + ";</script>"
+      // Connexion unifiee FSGGB (SSO intranet) : UNIQUEMENT sur la fiche
+      // client de cette version statique (jamais vendeur/admin/paiement...,
+      // qui gardent leurs propres connexions) — demande explicite de JB
+      // (10/12/2026). window.ScoutHubSSO n'existe donc que la ; absent
+      // partout ailleurs, y compris sur la version Apps Script (qui ne
+      // passe jamais par ce chargeur). data-auto="non" : evite que sso.js
+      // ouvre tout seul une fenetre de connexion au premier clic n'importe
+      // ou dans la page (comportement par defaut en mode "fenetre", utilise
+      // ici puisqu'un cadre srcdoc n'a pas de protocole http(s) propre) —
+      // seul le bouton "Se connecter avec l'intranet FSGGB" doit le faire.
+      + (page === "client" ? '<script src="https://intranet.fsggb.workers.dev/sso.js" data-scopes="profil" data-app="Boutique GDB" data-auto="non"><\/script>' : "");
     return html
       .replace(/<head[^>]*>/i, function (balise) { return balise + racine; })
       .replace("__BOOTSTRAP_JSON__", function () { return jsonPourScript(bootstrap); });
@@ -215,7 +226,7 @@
 
   function montrer(page, titre, bootstrap) {
     return gabarit(page).then(function (html) {
-      afficher(assembler(html, bootstrap), titre);
+      afficher(assembler(html, bootstrap, page), titre);
       affiche = { page: page, json: JSON.stringify(bootstrap) };
     });
   }
@@ -226,7 +237,7 @@
     if (!donnees || !donnees.page || !PAGES[donnees.page] || aJour || affiche) return Promise.resolve();
     return gabarit(donnees.page).then(function (html) {
       if (aJour || affiche) return;
-      afficher(assembler(html, donnees.bootstrap), donnees.titre);
+      afficher(assembler(html, donnees.bootstrap, donnees.page), donnees.titre);
       affiche = { page: donnees.page, json: JSON.stringify(donnees.bootstrap) };
     }).catch(function () { /* la reponse du serveur prendra le relais */ });
   }
@@ -265,7 +276,7 @@
       ecrireDonnees(page, reponse);
       var json = JSON.stringify(reponse.bootstrap);
       if (!affiche || (!touche && (affiche.page !== page || affiche.json !== json))) {
-        afficher(assembler(html, reponse.bootstrap), reponse.titre);
+        afficher(assembler(html, reponse.bootstrap, page), reponse.titre);
         affiche = { page: page, json: json };
       }
       menage();
