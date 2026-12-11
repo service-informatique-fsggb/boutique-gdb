@@ -7750,7 +7750,6 @@
           <button id="product-favorite-button" class="secondary-action" type="button" onclick="basculerFavoriProduitCourant()"><i class="fa-regular fa-heart"></i> Favori</button>
           <button id="product-share-button" class="secondary-action" type="button" onclick="partagerProduitCourant_()"><i class="fa-solid fa-share-nodes"></i> Partager</button>
         </div>
-        <p id="product-commentaire-client" class="product-commentaire-client" hidden></p>
         <details class="product-livraison">
           <summary><i class="fa-solid fa-truck-fast"></i> Livraison et retrait</summary>
           <ul>
@@ -7761,6 +7760,13 @@
           </ul>
           <p>Le mode de remise se choisit à la première étape de la commande. Une question ? <a href="mailto:boutique@fsggb.fr">boutique@fsggb.fr</a></p>
         </details>
+        <!-- Description (11/12/2026) : celle du PRODUIT (Réglages du produit, vendeur)
+             puis, le cas échéant, celle de la VARIANTE choisie. Sous « Livraison et retrait ». -->
+        <section id="product-description" class="product-description" aria-labelledby="product-description-titre" hidden>
+          <h3 id="product-description-titre">Description</h3>
+          <p id="product-description-generale" class="product-description-texte" hidden></p>
+          <p id="product-commentaire-client" class="product-description-texte product-commentaire-client" hidden></p>
+        </section>
         <div id="product-reviews" class="product-reviews" hidden></div>
       </div>
     </div>
@@ -9572,16 +9578,21 @@
     mettreAJourBoutonFavori();
     chargerAvisProduit();
 
-    // Commentaire vendeur VISIBLE PAR LE CLIENT (R3, 10/12/2026) : rempli par
-    // le vendeur (champ "CommentaireClient", distinct du commentaire interne
-    // CommentaireVendeur jamais affiche ici), affiche sous l'article
-    // uniquement s'il est rempli — jamais un bloc vide.
+    // Description (11/12/2026), sous « Livraison et retrait » : celle de la
+    // VARIANTE choisie si elle en a une, sinon celle du PRODUIT
+    // (DescriptionGenerale, commune a toutes les variantes). Variante (CommentaireClient, propre a cette ligne ; jamais
+    // le commentaire interne CommentaireVendeur). Bloc masque si les deux sont vides.
+    var texteProduit = ((articleCourant && articleCourant.DescriptionGenerale) || "").toString().trim();
+    var texteVariante = (optionCourante.CommentaireClient || "").toString().trim();
+    var blocDescription = document.getElementById("product-description");
+    var descriptionGenerale = document.getElementById("product-description-generale");
     var commentaireClient = document.getElementById("product-commentaire-client");
-    if (commentaireClient) {
-      var texteCommentaire = (optionCourante.CommentaireClient || "").toString().trim();
-      commentaireClient.textContent = texteCommentaire;
-      commentaireClient.hidden = !texteCommentaire;
-    }
+    // La description de la variante REMPLACE celle du produit (choix du
+    // responsable, 11/12/2026) ; sans description propre, celle du produit.
+    if (texteVariante) texteProduit = "";
+    if (descriptionGenerale) { descriptionGenerale.textContent = texteProduit; descriptionGenerale.hidden = !texteProduit; }
+    if (commentaireClient) { commentaireClient.textContent = texteVariante; commentaireClient.hidden = !texteVariante; }
+    if (blocDescription) blocDescription.hidden = !texteProduit && !texteVariante;
   }
 
   // Affiche la note moyenne et les derniers avis pour l'option actuellement
@@ -15946,9 +15957,12 @@ function afficherErreurPaiement(message) {
   .product-card-partenaire i { color: var(--shop-gold, #c8a24a); margin-right: 4px; }
   .product-card-rupture { margin: 2px 0 0; color: #4a4e75; font-size: 13px; font-style: italic; }
   .product-rupture { margin: 0; padding: 10px 12px; border-left: 3px solid var(--shop-gold, #c8a24a); border-radius: 6px; background: #fafbff; color: #2b2d4a; font-size: 14px; line-height: 1.45; }
-  /* Commentaire vendeur visible par le client (R3, 10/12/2026) : note libre
-     sous l'article (conseil, delai, taille...), masquee si vide. */
-  .product-commentaire-client { margin: 0; padding: 10px 12px; border-left: 3px solid var(--shop-blue, #000761); border-radius: 6px; background: #f4f6ff; color: #2b2d4a; font-size: 14px; line-height: 1.45; font-style: italic; }
+  /* Description sous « Livraison et retrait » (11/12/2026) : celle du produit,
+     puis celle de la variante choisie ; masquée si les deux sont vides. */
+  .product-description { margin-top: 6px; }
+  .product-description h3 { margin: 0 0 6px; color: var(--shop-blue, #000761); font-size: 16px; }
+  .product-description-texte { margin: 0 0 8px; color: #2b2d4a; font-size: 14.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+  .product-description-texte:last-child { margin-bottom: 0; }
   #product-interesse-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--shop-gold, #c8a24a); border-radius: 10px; background: var(--shop-sand, #efe3c4); color: var(--shop-blue, #000761); font: inherit; font-weight: bold; cursor: pointer; }
   #product-interesse-button:disabled { opacity: .7; cursor: default; }
   #product-interesse-button[hidden], #product-add-button[hidden], .product-field[hidden] { display: none; }

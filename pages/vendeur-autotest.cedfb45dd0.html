@@ -13097,6 +13097,39 @@
   .seller-ia-joindre-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; display: grid; min-width: 210px; padding: 6px; background: #fff; border: 1px solid var(--seller-soft, #d9dcef); border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 7, 97, .18); }
   .seller-ia-joindre-menu button { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--seller-blue, #000761); font: inherit; font-size: 15px; text-align: left; border-radius: 8px; }
   .seller-ia-joindre-menu button:active { background: #f1f2fa; }
+  /* ===== Fiche produit vendeur allégée (11/12/2026) ===== */
+  /* Image générale / image d'en-tête : la vignette épouse l'image (plus de cadre blanc ni de bord gris autour). */
+  .seller-product-common-image img { width: auto; height: auto; max-width: 160px; max-height: 110px; border: 0; background: none; border-radius: 6px; }
+  .seller-product-common-image img.is-chargement { width: 96px; height: 96px; }
+  #product-detail-image { width: auto; height: auto; max-width: 240px; max-height: 176px; padding: 0; border: 0; background: none; border-radius: 8px; }
+  #product-detail-image.is-chargement { width: 176px; height: 176px; }
+  @media (max-width: 720px) { #product-detail-image { max-width: 180px; max-height: 120px; } #product-detail-image.is-chargement { width: 120px; height: 120px; } }
+  /* Rayons : uniquement des rayons existants (puces + liste déroulante) */
+  .seller-rayons-choix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: normal; }
+  .seller-rayons-puces { display: contents; }
+  .seller-rayon-puce { display: inline-flex; align-items: center; gap: 2px; min-height: 34px; padding: 0 2px 0 10px; border: 1px solid var(--seller-soft); border-radius: var(--radius-field); background: var(--theme-surface-alt); color: var(--seller-blue); font-size: 14px; box-sizing: border-box; }
+  .seller-rayon-puce button { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--seller-muted); cursor: pointer; }
+  .seller-rayon-puce button:hover { background: var(--theme-hover-bg); color: var(--seller-blue); }
+  .seller-rayons-choix select { width: auto; min-width: 190px; max-width: 100%; }
+  /* Étiquette repliée derrière « + Ajouter une étiquette » */
+  .seller-etiquette-ajout { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .seller-etiquette-ajout .seller-field-hint { margin: 0; }
+  .seller-etiquette-champ .seller-lien-bouton { font-size: inherit; font-weight: normal; }
+  /* Photos de rendu : seulement les photos posées + bouton « + » */
+  .seller-rendu-ajouter { justify-self: start; align-self: start; }
+  .seller-rendu-case.is-envoi { opacity: .6; pointer-events: none; }
+  /* Description propre à une variante (détails de la ligne) */
+  .seller-variant-description { grid-column: 1 / -1; }
+  .seller-variant-description textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: inherit; font-size: 14px; }
+  .seller-variant-image-edit.is-heritee { opacity: .55; }
+  /* Enregistrement en cours / enregistré : retour visible et non bloquant */
+  .seller-variant-editor-row.is-saving, .seller-variant-editor-row.is-saved { position: relative; }
+  .seller-variant-editor-row.is-saving::before { content: ""; position: absolute; right: 10px; bottom: 8px; z-index: 3; width: 14px; height: 14px; border: 2px solid var(--seller-soft); border-top-color: var(--seller-blue); border-radius: 50%; animation: seller-chargement-tour .8s linear infinite; }
+  .seller-variant-editor-row.is-saved::before { content: "\2713  Enregistré"; position: absolute; right: 8px; bottom: 6px; z-index: 3; padding: 1px 8px; border-radius: var(--radius-field); background: var(--seller-white); color: var(--theme-success); border: 1px solid currentColor; font-size: 11.5px; font-weight: bold; pointer-events: none; animation: seller-enregistre 2.5s ease forwards; }
+  @keyframes seller-enregistre { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+  .seller-image-envoi { position: absolute; z-index: 2; display: grid; place-items: center; border-radius: 8px; background: rgba(255, 255, 255, .6); color: var(--seller-blue); font-size: 20px; pointer-events: none; }
+  .is-occupe { cursor: progress; }
+  @media (prefers-reduced-motion: reduce) { .seller-variant-editor-row.is-saving::before { animation-duration: 2.4s; } .seller-variant-editor-row.is-saved::before { animation: none; } }
 </style>
 
   <script>
@@ -14014,7 +14047,7 @@
     </div>
   </section>
 
-  <section id="seller-tab-product-detail" class="seller-tab-panel" data-pd="variantes">
+  <section id="seller-tab-product-detail" class="seller-tab-panel" data-pd="reglages">
     <div class="seller-panel">
       <div class="seller-panel-header">
         <h2 id="product-detail-title"><i class="fa-solid fa-box-open"></i> Produit</h2>
@@ -14046,9 +14079,9 @@
       </div>
 
       <div class="seller-onglets-fiche" role="tablist" aria-label="Sections de la fiche produit">
-        <button type="button" role="tab" data-pd="variantes" aria-selected="true" onclick="ongletFicheProduit_('variantes')"><i class="fa-solid fa-boxes-stacked"></i> Variantes et stock</button>
+        <button type="button" role="tab" data-pd="reglages" aria-selected="true" onclick="ongletFicheProduit_('reglages')"><i class="fa-solid fa-sliders"></i> Réglages du produit</button>
+        <button type="button" role="tab" data-pd="variantes" aria-selected="false" onclick="ongletFicheProduit_('variantes')"><i class="fa-solid fa-boxes-stacked"></i> Variantes et stock</button>
         <button type="button" role="tab" data-pd="fournisseurs" aria-selected="false" onclick="ongletFicheProduit_('fournisseurs')"><i class="fa-solid fa-truck-field"></i> Fournisseurs <small id="product-detail-fournisseurs-nb"></small></button>
-        <button type="button" role="tab" data-pd="reglages" aria-selected="false" onclick="ongletFicheProduit_('reglages')"><i class="fa-solid fa-sliders"></i> Réglages du produit</button>
       </div>
 
       <section class="seller-product-fournisseurs" id="product-detail-fournisseurs" aria-label="Fournisseurs du produit"></section>
@@ -14070,28 +14103,40 @@
         </div>
         <div class="seller-rendu" id="produit-rendu">
           <strong>Photos de rendu (facultatif)</strong>
-          <p class="seller-field-hint">Une ou deux photos qui montrent l'article porté, pour toutes ses variantes : insigne cousu sur la manche, petit et grand format sur une chemise… Visibles dans la fiche produit du client.</p>
+          <p class="seller-field-hint">L'article porté (insigne cousu sur la manche…), deux photos au plus, visibles sur la fiche du client.</p>
           <div class="seller-rendu-grille" id="produit-rendu-grille"></div>
         </div>
         <div class="seller-form-grid">
           <label>Nom du produit
             <input id="produit-commun-nom" type="text">
           </label>
-          <label>Rayon(s)
-            <input id="produit-commun-rayons" type="text" placeholder="Insignes | Equipement">
-            <span class="seller-field-hint">Séparez par une barre verticale « | » pour plusieurs rayons.</span>
+          <div class="seller-multi-field">
+            <label for="produit-commun-rayons-ajout">Rayon(s)</label>
+            <div class="seller-rayons-choix">
+              <span id="produit-commun-rayons-puces" class="seller-rayons-puces"></span>
+              <select id="produit-commun-rayons-ajout" onchange="ajouterRayonProduit_(this)" aria-label="Ajouter un rayon existant"></select>
+            </div>
+            <input id="produit-commun-rayons" type="hidden">
+          </div>
+          <label class="seller-field-wide">Description du produit (visible par le client)
+            <textarea id="produit-commun-description" rows="4" maxlength="2000" placeholder="Présentation de l'article, matière, conseils de port…"></textarea>
+            <span class="seller-field-hint">Affichée sur la fiche du client pour toutes les variantes qui n'ont pas leur propre description (onglet « Variantes et stock », détails de la variante). Changer l'une ne modifie jamais l'autre.</span>
           </label>
-          <label>Étiquette (optionnel)
+          <div class="seller-field-wide seller-etiquette-ajout" id="produit-commun-etiquette-ajout">
+            <button type="button" class="seller-secondary-button" onclick="afficherEtiquetteProduit_(true)"><i class="fa-solid fa-plus"></i> Ajouter une étiquette</button>
+            <span class="seller-field-hint">Badge « Nouveauté », « Promo »… sur la fiche du client.</span>
+          </div>
+          <label class="seller-etiquette-champ" hidden>Étiquette
             <input id="produit-commun-etiquette" type="text" placeholder="Nouveauté, Promo...">
-            <span class="seller-field-hint">Badge affiché sur la fiche client. Laissez vide pour aucune étiquette.</span>
+            <span class="seller-field-hint">Badge affiché sur la fiche client. <button type="button" class="seller-lien-bouton" onclick="afficherEtiquetteProduit_(false)">Retirer l'étiquette</button></span>
           </label>
-          <label>Étiquette valable jusqu'au
+          <label class="seller-etiquette-champ" hidden>Étiquette valable jusqu'au
             <input id="produit-commun-etiquette-expiration" type="date">
             <span class="seller-field-hint">Vide = étiquette permanente.</span>
           </label>
         </div>
         <div class="seller-product-common-actions">
-          <button type="button" class="seller-confirm-button" onclick="enregistrerParametresProduitUI()" title="Enregistrer les paramètres communs à toutes les variantes"><i class="fa-solid fa-floppy-disk"></i> Enregistrer</button>
+          <button type="button" id="produit-commun-enregistrer" class="seller-confirm-button" onclick="enregistrerParametresProduitUI()" title="Enregistrer les paramètres communs à toutes les variantes"><i class="fa-solid fa-floppy-disk"></i> Enregistrer</button>
         </div>
         </div>
       </section>
@@ -14385,9 +14430,9 @@
         </label>
       </div>
       <div class="seller-form-grid">
-        <label>Commentaire visible par le client (optionnel)
-          <textarea id="article-commentaire-client" rows="2" maxlength="500" placeholder="Conseil, delai, taille... Affiche sous l'article sur la fiche produit, uniquement si rempli."></textarea>
-          <span class="seller-field-hint">Affiche sur la fiche produit, sous cette variante.</span>
+        <label>Description de la variante (visible par le client, optionnel)
+          <textarea id="article-commentaire-client" rows="2" maxlength="500" placeholder="Conseil, délai, taille... Affichée sur la fiche produit quand le client choisit cette variante."></textarea>
+          <span class="seller-field-hint">Propre à cette variante : remplace la description du produit (Réglages du produit) quand le client la choisit.</span>
         </label>
         <label>Commentaire vendeur (note interne)
           <textarea id="article-commentaire-vendeur" rows="3" maxlength="2000" placeholder="Note interne a l'equipe (fournisseur, point de vigilance, rappel...) : jamais visible par les clients, mais ChatGDB peut la lire et la modifier a votre demande."></textarea>
@@ -17776,9 +17821,14 @@
       .withFailureHandler(function () { grille.innerHTML = '<p class="seller-field-hint">Photos de rendu indisponibles pour le moment.</p>'; })
       .getImagesRenduProduit(nomProduit);
   }
-  function dessinerImagesRendu_(grille, nomProduit, liste) {
+  // Plus de deux grands cadres vides affiches d'office : seulement les photos
+  // deja posees, et « + Ajouter une photo de rendu » ouvre un emplacement.
+  function dessinerImagesRendu_(grille, nomProduit, liste, ajoutOuvert) {
     if (grille.dataset.produit !== nomProduit) return;
-    grille.innerHTML = [0, 1].map(function (i) {
+    var MAX_RENDU = 2;
+    var indices = liste.slice(0, MAX_RENDU).map(function (_, i) { return i; });
+    if (ajoutOuvert && liste.length < MAX_RENDU) indices.push(liste.length);
+    grille.innerHTML = indices.map(function (i) {
       var im = liste[i];
       return '<div class="seller-rendu-case" data-i="' + i + '">' +
         (im ? '<img src="https://drive.google.com/thumbnail?id=' + encodeURIComponent(im.id) + '&sz=w400" alt="">' : '<div class="seller-rendu-vide"><i class="fa-regular fa-image"></i></div>') +
@@ -17786,16 +17836,25 @@
         '<div class="seller-rendu-actions">' +
         '<label class="seller-secondary-button seller-seulement-tactile"><i class="fa-solid fa-camera"></i> Prendre une photo<input type="file" accept="image/*" capture="environment" hidden></label>' +
         '<label class="seller-secondary-button"><i class="fa-solid fa-images"></i> <span class="seller-texte-ordinateur">' + (im ? "Remplacer" : "Ajouter une photo") + '</span><span class="seller-texte-telephone">Galerie</span><input type="file" accept="image/*" hidden></label>' +
-        (im ? '<button type="button" class="seller-secondary-button" data-a="legende"><i class="fa-solid fa-floppy-disk"></i> Légende</button><button type="button" class="seller-secondary-button" data-a="retirer"><i class="fa-solid fa-trash"></i> Retirer</button>' : '') +
+        (im ? '<button type="button" class="seller-secondary-button" data-a="legende"><i class="fa-solid fa-floppy-disk"></i> Légende</button><button type="button" class="seller-secondary-button" data-a="retirer"><i class="fa-solid fa-trash"></i> Retirer</button>'
+            : '<button type="button" class="seller-secondary-button" data-a="annuler-ajout"><i class="fa-solid fa-xmark"></i> Annuler</button>') +
         '</div></div>';
-    }).join("");
+    }).join("") + (!ajoutOuvert && liste.length < MAX_RENDU
+      ? '<button type="button" class="seller-secondary-button seller-rendu-ajouter" data-a="ouvrir-ajout"><i class="fa-solid fa-plus"></i> Ajouter une photo de rendu</button>'
+      : '');
+    var ouvrir = grille.querySelector('[data-a="ouvrir-ajout"]');
+    if (ouvrir) ouvrir.addEventListener("click", function () { dessinerImagesRendu_(grille, nomProduit, liste, true); });
+    var annulerAjout = grille.querySelector('[data-a="annuler-ajout"]');
+    if (annulerAjout) annulerAjout.addEventListener("click", function () { dessinerImagesRendu_(grille, nomProduit, liste, false); });
     grille.querySelectorAll(".seller-rendu-case").forEach(function (cas) {
       var i = Number(cas.dataset.i);
       var legende = function () { return cas.querySelector(".seller-rendu-legende").value; };
       var envoyer = function (image, retirer) {
         afficherChargement(true);
+        cas.classList.add("is-envoi");
+        afficherMessageVendeur(retirer ? "Retrait de la photo…" : (image ? "Envoi de la photo de rendu…" : "Enregistrement de la légende…"), "chargement");
         google.script.run.withSuccessHandler(function (l) { afficherChargement(false); dessinerImagesRendu_(grille, nomProduit, l || []); afficherMessageVendeur(retirer ? "Photo retirée" : "Photo de rendu enregistrée", "success"); })
-          .withFailureHandler(function (e) { afficherChargement(false); afficherMessageVendeur(getErrorMessage(e), "error"); })
+          .withFailureHandler(function (e) { afficherChargement(false); cas.classList.remove("is-envoi"); afficherMessageVendeur(getErrorMessage(e), "error"); })
           .enregistrerImageRenduProduit(nomProduit, i, image, legende(), retirer === true);
       };
       cas.querySelectorAll('input[type="file"]').forEach(function (champ) {
@@ -21103,7 +21162,8 @@
     stockAlerte: "article-stock-alerte",
     poids: "article-poids",
     etiquette: "article-etiquette",
-    commentaireVendeur: "article-commentaire-vendeur"
+    commentaireVendeur: "article-commentaire-vendeur",
+    commentaireClient: "article-commentaire-client"
   };
 
   // parametre est un objet JSON compact tel que {"prix":9.5,"stock":12}.
@@ -22422,8 +22482,10 @@
   // modifiable directement (libelle, prix, stock, seuil, statut) sans avoir a
   // ouvrir la fiche complete. Repond au besoin le plus frequent du vendeur :
   // corriger un stock ou un prix sur UNE variante precise.
-  function ouvrirFicheProduitVendeur(nom, categorie) {
-    if (typeof ongletFicheProduit_ === "function") ongletFicheProduit_("variantes");
+  // onglet : "reglages" par defaut (le plus modifie), "variantes" quand on
+  // vient pour le stock (scan, alerte de stock, retour depuis un fournisseur).
+  function ouvrirFicheProduitVendeur(nom, categorie, onglet) {
+    if (typeof ongletFicheProduit_ === "function") ongletFicheProduit_(onglet || "reglages");
     sellerState.ficheProduit = { nom: nom, categorie: categorie };
     sellerState.ficheSeulementAlertes = false;
     changerOngletVendeur("product-detail");
@@ -23620,8 +23682,8 @@
   }
   window.basculerPanneauLateral = basculerPanneauLateral;
 
-  // Fiche produit en onglets : « Variantes et stock » (par défaut) / « Réglages du produit »
-  // (rayons, nom, étiquette, emplacement, site partenaire) — plus de page interminable.
+  // Fiche produit en onglets, dans l'ordre d'usage : « Réglages du produit » (par défaut : nom,
+  // rayons, description, étiquette, emplacement) / « Variantes et stock » / « Fournisseurs ».
   function ongletFicheProduit_(nom) {
     var section = document.getElementById("seller-tab-product-detail");
     if (!section) return;
@@ -23670,7 +23732,7 @@
     var c = sellerState.fournisseurDetailCible;
     if (!c) { changerOngletVendeur("articles"); return; }
     changerOngletVendeur("articles");
-    ouvrirFicheProduitVendeur(c.nom, c.categorie);
+    ouvrirFicheProduitVendeur(c.nom, c.categorie, "variantes");
   }
   window.voirStockDuProduitFournisseur_ = voirStockDuProduitFournisseur_;
 
@@ -24015,6 +24077,14 @@
     var deplie = ligneEstDepliee_(variante.id);
     var ligne = document.createElement("div");
     ligne.className = "seller-variant-editor-row" + (critique && variante.statut === "Actif" ? " is-critical" : "") + (deplie ? " is-expanded" : "") + (variante.statut === "Archive" || variante.statut === "Inactif" ? " is-masque" : "");
+    // Confirmation visuelle juste apres un enregistrement automatique (la
+    // ligne est reconstruite au retour du serveur : l'etat vient de sellerState).
+    var dernierEnregistrement = sellerState.varianteEnregistree;
+    if (dernierEnregistrement && dernierEnregistrement.id === variante.id && Date.now() - dernierEnregistrement.t < 2500) ligne.classList.add("is-saved");
+    // Variante sans image propre : on montre l'image generale de l'article
+    // (celle que voit le client), jamais une case vide.
+    var imageLigne = variante.lien || variante.imageGenerale || "";
+    var imageHeritee = !variante.lien && Boolean(variante.imageGenerale);
     if (variante.statut === "Archive" || variante.statut === "Inactif") ligne.dataset.masque = variante.statut === "Archive" ? "Archivé" : "Masqué";
     ligne.dataset.id = variante.id;
     // Toujours glissable : vers un autre groupe si la liste est regroupee,
@@ -24023,14 +24093,16 @@
 
     ligne.innerHTML = [
       '<div class="seller-variant-row-main">',
-      '<img class="seller-variant-image-edit" src="' + escapeHtml(getDriveThumbnail(variante.lien)) + '" alt="" loading="lazy" title="Cliquer pour changer l\'image de cette variante">',
+      '<img class="seller-variant-image-edit' + (imageHeritee ? ' is-heritee' : '') + '" src="' + escapeHtml(getDriveThumbnail(imageLigne)) + '" alt="" loading="lazy" title="' + (imageHeritee ? "Pas d\'image propre (image générale de l\'article) : cliquer pour lui en donner une" : "Cliquer pour changer l\'image de cette variante") + '">',
       '<label><input type="text" data-champ="description" value="' + escapeHtml(variante.description || "") + '" placeholder="Option standard" title="Variante"></label>',
       '<label class="champ-unite champ-euro"><input type="number" min="0" step="0.01" data-champ="prix" value="' + escapeHtml(variante.prix) + '" title="Prix de vente (€)" aria-label="Prix en euros"></label>',
       '<label class="champ-unite champ-quantite"><input type="number" min="0" step="1" data-champ="stock" value="' + escapeHtml(variante.stock) + '" title="Quantité en stock" aria-label="Quantité en stock"></label>',
-      '<button type="button" class="seller-variant-toggle-details" title="Lieu, unité, seuil, statut, étiquette"><i class="fa-solid fa-chevron-down"></i></button>',
+      '<button type="button" class="seller-variant-toggle-details" title="Description, lieu, unité, seuil, statut"><i class="fa-solid fa-chevron-down"></i></button>',
       '<button type="button" class="seller-variant-delete-button" title="Supprimer définitivement cette variante"><i class="fa-solid fa-trash"></i></button>',
       '</div>',
       '<div class="seller-variant-row-details">',
+      '<label class="seller-variant-description"><span>Description de cette variante (visible par le client)</span>' +
+        '<textarea data-champ="commentaireClient" rows="2" maxlength="500" placeholder="Facultatif : remplace la description du produit quand le client choisit cette variante.">' + escapeHtml(variante.commentaireClient || "") + '</textarea></label>',
       construireCasesAxe_("lieux", variante),
       construireCasesAxe_("unites", variante),
       '<div class="seller-variant-details-bas">',
@@ -24063,7 +24135,7 @@
     // il n'y a plus de bouton "Parametres" dedie, la ligne elle-meme donne
     // acces a tout.
     ligne.addEventListener("click", function (event) {
-      if (event.target.closest("input, select, button, img")) return;
+      if (event.target.closest("input, select, textarea, button, img")) return;
       basculerExpansionLigne(ligne, variante.id);
     });
 
@@ -24198,16 +24270,32 @@
     // Les champs communs sont lus sur la 1re variante : par definition ils
     // portent la meme valeur sur toutes les lignes du produit.
     var modele = variantes[0];
-    setValueIfExists("produit-commun-nom", modele.nom || "");
-    rendreImagesRenduVendeur_(modele.nom || "");
-    setValueIfExists("produit-commun-rayons", splitMultiValue(modele.categorie).join(" | "));
-    // Etiquette lue sur la 1re variante qui en porte une : sur des donnees
-    // anciennes, elle a pu n'etre saisie que sur une seule ligne alors
-    // qu'elle est desormais un reglage de niveau produit.
-    var porteuseEtiquette = variantes.find(function (v) { return v.etiquette; }) || modele;
-    setValueIfExists("produit-commun-etiquette", porteuseEtiquette.etiquette || "");
-    setValueIfExists("produit-commun-etiquette-expiration",
-      porteuseEtiquette.etiquetteExpiration ? String(porteuseEtiquette.etiquetteExpiration).slice(0, 10) : "");
+    // Reglages en cours de saisie (nom, rayons, description, etiquette) : un
+    // rafraichissement du tableau de bord (autre enregistrement, actualisation
+    // periodique) ne doit jamais effacer ce que le vendeur est en train d'ecrire.
+    var corpsReglages = document.querySelector("#seller-tab-product-detail .seller-product-common-body");
+    var cleFicheReglages = fiche.nom + "\u0001" + fiche.categorie;
+    brancherSuiviSaisieReglages_(corpsReglages);
+    var saisieEnCours = corpsReglages && corpsReglages.dataset.modifie === cleFicheReglages;
+    if (corpsReglages && corpsReglages.dataset.fiche !== cleFicheReglages) rendreImagesRenduVendeur_(modele.nom || "");
+    if (!saisieEnCours) {
+      if (corpsReglages) { corpsReglages.dataset.modifie = ""; corpsReglages.dataset.fiche = cleFicheReglages; }
+      setValueIfExists("produit-commun-nom", modele.nom || "");
+      setValueIfExists("produit-commun-rayons", splitMultiValue(modele.categorie).join(" | "));
+      rendreRayonsProduit_();
+      // Description du PRODUIT : lue sur la 1re variante qui en porte une.
+      var porteuseDescription = variantes.find(function (v) { return v.descriptionGenerale; }) || modele;
+      setValueIfExists("produit-commun-description", porteuseDescription.descriptionGenerale || "");
+      // Etiquette lue sur la 1re variante qui en porte une : sur des donnees
+      // anciennes, elle a pu n'etre saisie que sur une seule ligne alors
+      // qu'elle est desormais un reglage de niveau produit.
+      var porteuseEtiquette = variantes.find(function (v) { return v.etiquette; }) || modele;
+      setValueIfExists("produit-commun-etiquette", porteuseEtiquette.etiquette || "");
+      setValueIfExists("produit-commun-etiquette-expiration",
+        porteuseEtiquette.etiquetteExpiration ? String(porteuseEtiquette.etiquetteExpiration).slice(0, 10) : "");
+      // Etiquette repliee derriere « + Ajouter une étiquette » tant qu'il n'y en a pas.
+      afficherEtiquetteProduit_(Boolean(porteuseEtiquette.etiquette), true);
+    }
 
     // L'ancienne image est retirée AVANT de charger la nouvelle : sinon la vignette du
     // produit précédent restait affichée jusqu'à l'arrivée de la nouvelle.
@@ -24552,6 +24640,7 @@
 
     google.script.run
       .withSuccessHandler(function (dashboard) {
+        sellerState.varianteEnregistree = { id: articleId, t: Date.now() };
         appliquerDashboardApresVariante_(dashboard);
         if (difference) memoriserAnnulationVariante_(articleId, rowNumber, reperage, difference);
       })
@@ -24582,7 +24671,7 @@
 
   var LIBELLES_CHAMPS_VARIANTE_ = {
     prix: "prix", stock: "stock", description: "libellé", stockAlerte: "seuil d'alerte",
-    statut: "statut", lieux: "lieux", unites: "unités"
+    statut: "statut", lieux: "lieux", unites: "unités", commentaireClient: "description"
   };
 
   function normaliserValeurVariante_(cle, valeur) {
@@ -24723,6 +24812,111 @@
   }
   window.basculerParametresCommuns_ = basculerParametresCommuns_;
 
+  // Saisie dans « Réglages du produit » : memorise que le vendeur a modifie
+  // quelque chose sur CETTE fiche (voir rendreFicheProduitVendeur).
+  function brancherSuiviSaisieReglages_(corps) {
+    if (!corps || corps.dataset.suiviBranche === "1") return;
+    corps.dataset.suiviBranche = "1";
+    var marquer = function () {
+      var f = sellerState.ficheProduit;
+      if (f) corps.dataset.modifie = f.nom + "\u0001" + f.categorie;
+    };
+    corps.addEventListener("input", marquer);
+    corps.addEventListener("change", marquer);
+  }
+
+  // Rayons du produit : uniquement des rayons qui existent deja (liste
+  // deroulante), jamais de saisie libre. La valeur « A | B » reste dans le
+  // champ cache produit-commun-rayons, lu tel quel a l'enregistrement.
+  // (Un nouveau rayon se cree en ajoutant un article, onglet Ajouter.)
+  function rayonsExistantsVendeur_() {
+    var vus = {};
+    ((sellerState.dashboard && sellerState.dashboard.articles) || []).forEach(function (a) {
+      splitMultiValue(a.categorie).forEach(function (r) { if (r && !vus[r.toLowerCase()]) vus[r.toLowerCase()] = r; });
+    });
+    return Object.keys(vus).map(function (k) { return vus[k]; })
+      .sort(function (a, b) { return a.localeCompare(b, "fr", { sensitivity: "base" }); });
+  }
+  function rayonsProduitChoisis_() {
+    return splitMultiValue((document.getElementById("produit-commun-rayons") || {}).value || "");
+  }
+  function rendreRayonsProduit_() {
+    var champ = document.getElementById("produit-commun-rayons");
+    var puces = document.getElementById("produit-commun-rayons-puces");
+    var liste = document.getElementById("produit-commun-rayons-ajout");
+    if (!champ || !puces || !liste) return;
+    var choisis = rayonsProduitChoisis_();
+    var choisisMin = choisis.map(function (r) { return r.toLowerCase(); });
+    puces.innerHTML = choisis.length ? choisis.map(function (r) {
+      return '<span class="seller-rayon-puce">' + escapeHtml(r) +
+        '<button type="button" data-rayon="' + escapeHtml(r) + '" title="Retirer ce rayon" aria-label="Retirer le rayon ' + escapeHtml(r) + '"><i class="fa-solid fa-xmark"></i></button></span>';
+    }).join("") : '<span class="seller-multi-placeholder">Aucun rayon : choisissez-en au moins un.</span>';
+    puces.querySelectorAll("[data-rayon]").forEach(function (b) {
+      b.addEventListener("click", function () { retirerRayonProduit_(b.getAttribute("data-rayon")); });
+    });
+    var restants = rayonsExistantsVendeur_().filter(function (r) { return choisisMin.indexOf(r.toLowerCase()) === -1; });
+    liste.innerHTML = '<option value="">' + (choisis.length ? "+ Ajouter un rayon…" : "Choisir un rayon…") + '</option>' +
+      restants.map(function (r) { return '<option value="' + escapeHtml(r) + '">' + escapeHtml(r) + '</option>'; }).join("");
+    liste.hidden = !restants.length;
+  }
+  function majRayonsProduit_(liste) {
+    var champ = document.getElementById("produit-commun-rayons");
+    if (!champ) return;
+    champ.value = liste.join(" | ");
+    var corps = champ.closest(".seller-product-common-body");
+    if (corps) corps.dispatchEvent(new Event("change"));
+    rendreRayonsProduit_();
+  }
+  function ajouterRayonProduit_(select) {
+    var valeur = select && select.value;
+    if (!valeur) return;
+    var liste = rayonsProduitChoisis_();
+    if (liste.map(function (r) { return r.toLowerCase(); }).indexOf(valeur.toLowerCase()) === -1) liste.push(valeur);
+    majRayonsProduit_(liste);
+  }
+  window.ajouterRayonProduit_ = ajouterRayonProduit_;
+  function retirerRayonProduit_(valeur) {
+    majRayonsProduit_(rayonsProduitChoisis_().filter(function (r) { return r.toLowerCase() !== String(valeur).toLowerCase(); }));
+  }
+
+  // Etiquette : repliee derriere « + Ajouter une étiquette ». La retirer vide
+  // les deux champs (prise en compte a l'enregistrement).
+  function afficherEtiquetteProduit_(visible, depuisRendu) {
+    var ajout = document.getElementById("produit-commun-etiquette-ajout");
+    document.querySelectorAll("#seller-tab-product-detail .seller-etiquette-champ").forEach(function (c) { c.hidden = !visible; });
+    if (ajout) ajout.hidden = Boolean(visible);
+    if (depuisRendu) return;
+    if (visible) {
+      var champ = document.getElementById("produit-commun-etiquette");
+      if (champ) champ.focus();
+    } else {
+      setValueIfExists("produit-commun-etiquette", "");
+      setValueIfExists("produit-commun-etiquette-expiration", "");
+      var corps = document.querySelector("#seller-tab-product-detail .seller-product-common-body");
+      if (corps) corps.dispatchEvent(new Event("change"));
+    }
+  }
+  window.afficherEtiquetteProduit_ = afficherEtiquetteProduit_;
+
+  // Bouton occupe pendant un aller-retour serveur : roue a la place de
+  // l'icone, desactive (pas de double envoi), puis retour a l'etat initial.
+  function boutonOccupe_(bouton, occupe) {
+    if (!bouton) return;
+    var icone = bouton.querySelector("i");
+    if (occupe) {
+      bouton.disabled = true;
+      bouton.classList.add("is-occupe");
+      bouton.setAttribute("aria-busy", "true");
+      if (icone) { icone.dataset.classeOrigine = icone.className; icone.className = "fa-solid fa-spinner fa-spin"; }
+    } else {
+      bouton.disabled = false;
+      bouton.classList.remove("is-occupe");
+      bouton.removeAttribute("aria-busy");
+      if (icone && icone.dataset.classeOrigine) { icone.className = icone.dataset.classeOrigine; delete icone.dataset.classeOrigine; }
+    }
+  }
+  window.boutonOccupe_ = boutonOccupe_;
+
   function enregistrerParametresProduitUI() {
     var fiche = sellerState.ficheProduit;
     if (!fiche) return;
@@ -24730,12 +24924,20 @@
     var parametres = {
       nom: (document.getElementById("produit-commun-nom") || {}).value || "",
       categorie: (document.getElementById("produit-commun-rayons") || {}).value || "",
+      descriptionGenerale: (document.getElementById("produit-commun-description") || {}).value || "",
       etiquette: (document.getElementById("produit-commun-etiquette") || {}).value || "",
       etiquetteExpiration: (document.getElementById("produit-commun-etiquette-expiration") || {}).value || ""
     };
+    if (!splitMultiValue(parametres.categorie).length) { afficherMessageVendeur("Choisissez au moins un rayon.", "error"); return; }
 
+    var bouton = document.getElementById("produit-commun-enregistrer");
+    boutonOccupe_(bouton, true);
+    afficherMessageVendeur("Enregistrement des réglages…", "chargement");
     google.script.run
       .withSuccessHandler(function (dashboard) {
+        boutonOccupe_(bouton, false);
+        var corps = document.querySelector("#seller-tab-product-detail .seller-product-common-body");
+        if (corps) corps.dataset.modifie = "";
         sellerState.dashboard = dashboard;
         // Le produit a pu etre renomme ou change de rayon : on reoriente la
         // fiche courante vers ses nouvelles valeurs, sinon la page suivante
@@ -24749,10 +24951,11 @@
         filtrerArticlesVendeur();
         remplirFiltreCategoriesVendeur();
         rendreFicheProduitVendeur();
-        afficherMessageVendeur("Paramètres du produit enregistrés");
+        afficherMessageVendeur("Réglages du produit enregistrés", "success");
       })
       .withFailureHandler(function (error) {
-        afficherMessageVendeur("Erreur: " + getErrorMessage(error));
+        boutonOccupe_(bouton, false);
+        afficherMessageVendeur("Erreur: " + getErrorMessage(error), "error");
       })
       .enregistrerParametresProduit({ nom: fiche.nom, categorie: fiche.categorie }, parametres);
   }
@@ -24793,18 +24996,23 @@
     var quantite = champ ? champ.value : "";
     if (quantite === "") { afficherMessageVendeur("Indiquez une quantite"); return; }
 
+    var bouton = document.querySelector("#seller-tab-product-detail .seller-restock-controls .seller-confirm-button");
+    boutonOccupe_(bouton, true);
+    afficherMessageVendeur("Mise à jour des stocks…", "chargement");
     google.script.run
       .withSuccessHandler(function (dashboard) {
+        boutonOccupe_(bouton, false);
         sellerState.dashboard = dashboard;
         rendreTableauDeBord(dashboard);
         rendreAlertesStock(dashboard.alertesStock || []);
         filtrerArticlesVendeur();
         rendreFicheProduitVendeur();
         if (champ) champ.value = "";
-        afficherMessageVendeur("Stocks mis à jour");
+        afficherMessageVendeur("Stocks mis à jour", "success");
       })
       .withFailureHandler(function (error) {
-        afficherMessageVendeur("Erreur: " + getErrorMessage(error));
+        boutonOccupe_(bouton, false);
+        afficherMessageVendeur("Erreur: " + getErrorMessage(error), "error");
       })
       .reapprovisionnerProduit(fiche.nom, quantite, mode ? mode.value : "definir");
   }
@@ -25165,8 +25373,10 @@
       // quittee pendant l'envoi de l'image.
       fermerDialogueImage();
       afficherMessageVendeur("Envoi de l'image en cours...", "chargement");
+      var voilesEnvoi = marquerEnvoiImage_(portee, articleId, fichierChoisi.data);
       google.script.run
         .withSuccessHandler(function (dashboard) {
+          retirerVoilesEnvoi_(voilesEnvoi);
           sellerState.dashboard = dashboard;
           filtrerArticlesVendeur();
           if (sellerState.ficheProduit && sellerState.ficheProduit.nom === fiche.nom && sellerState.ficheProduit.categorie === fiche.categorie) {
@@ -25175,6 +25385,10 @@
           afficherMessageVendeur("Image enregistrée", "success");
         })
         .withFailureHandler(function (error) {
+          retirerVoilesEnvoi_(voilesEnvoi);
+          // L'apercu affiche pendant l'envoi est retire : on revient a l'image enregistree.
+          ["product-detail-image", "produit-commun-image"].forEach(function (id) { var im = document.getElementById(id); if (im) im.dataset.source = ""; });
+          if (sellerState.ficheProduit && sellerState.ficheProduit.nom === fiche.nom) rendreFicheProduitVendeur();
           afficherMessageVendeur("Échec de l'envoi de l'image : " + getErrorMessage(error), "error");
         })
         .enregistrerImageVariante({
@@ -25192,6 +25406,45 @@
     sellerState.dialogueImageActif = overlay;
   }
   window.ouvrirDialogueImage = ouvrirDialogueImage;
+
+  // Pendant l'envoi d'une image : la nouvelle image s'affiche tout de suite a
+  // sa place, voilee, avec une roue de chargement par-dessus — le vendeur voit
+  // ce qui est en cours et sur quelle image.
+  function marquerEnvoiImage_(portee, articleId, apercu) {
+    var images = [];
+    if (portee === "produit") {
+      images = ["product-detail-image", "produit-commun-image"].map(function (id) { return document.getElementById(id); });
+    } else {
+      var lignes = document.querySelectorAll("#product-detail-variants .seller-variant-editor-row");
+      Array.prototype.forEach.call(lignes, function (l) { if (l.dataset.id === String(articleId)) images.push(l.querySelector(".seller-variant-image-edit")); });
+    }
+    return images.filter(Boolean).map(function (img) {
+      var parent = img.parentNode;
+      if (window.getComputedStyle(parent).position === "static") parent.style.position = "relative";
+      var voile = document.createElement("span");
+      voile.className = "seller-image-envoi";
+      voile.setAttribute("role", "status");
+      voile.setAttribute("aria-label", "Envoi de l'image en cours");
+      voile.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+      var placer = function () {
+        voile.style.left = img.offsetLeft + "px";
+        voile.style.top = img.offsetTop + "px";
+        voile.style.width = Math.max(img.offsetWidth, 24) + "px";
+        voile.style.height = Math.max(img.offsetHeight, 24) + "px";
+      };
+      if (apercu) {
+        img.classList.remove("is-chargement", "is-heritee");
+        img.addEventListener("load", placer, { once: true });
+        img.src = apercu;
+      }
+      parent.appendChild(voile);
+      placer();
+      return voile;
+    });
+  }
+  function retirerVoilesEnvoi_(voiles) {
+    (voiles || []).forEach(function (v) { if (v && v.parentNode) v.parentNode.removeChild(v); });
+  }
 
   function fermerDialogueImage() {
     if (sellerState.dialogueImageActif && sellerState.dialogueImageActif.parentNode) {
@@ -28069,7 +28322,7 @@
       text: "Une fiche par produit, comme côté client. Au-dessus : la recherche, le tri par rayon, lieu ou unité, et les onglets pour isoler une sélection (glissez une fiche dessus pour la déplacer). La carte « + » crée un article.",
       chemin: function () { return [etapeOngletIA_("articles", "Onglet « Articles et stocks »")]; } },
     { theme: "articles", selector: ".seller-onglets-fiche", title: "La fiche d'un produit : trois onglets",
-      text: "« Variantes et stock » : prix et stock se corrigent directement, enregistrés tout seuls (Ctrl+Z annule). « Fournisseurs » : où le racheter, lié à l'onglet Approvisionnement. « Réglages du produit » : nom, rayons, étiquette, emplacement, site partenaire.",
+      text: "« Réglages du produit » (ouvert par défaut) : nom, rayons, description, étiquette, emplacement. « Variantes et stock » : prix, stock et description de chaque variante, enregistrés tout seuls (Ctrl+Z annule). « Fournisseurs » : où le racheter, lié à l'onglet Approvisionnement, et site partenaire.",
       chemin: function () {
         return [etapeOngletIA_("articles", "Onglet « Articles et stocks »"),
           etapeCliquerPremierIA_("#articles-grouped-list .seller-product-card:not(.seller-product-card-add)", "Ouvrir une fiche produit")];
@@ -29470,7 +29723,7 @@
       // Code associé à tout un produit : on ouvre sa fiche (toutes ses variantes).
       var variante = ((sellerState.dashboard && sellerState.dashboard.articles) || []).filter(function (a) { return a.nom === article.produit; })[0];
       fermerScanner_();
-      if (variante) { changerOngletVendeur("articles"); ouvrirFicheProduitVendeur(variante.nom, variante.categorie); }
+      if (variante) { changerOngletVendeur("articles"); ouvrirFicheProduitVendeur(variante.nom, variante.categorie, "variantes"); }
       return;
     }
     afficherFicheScan_(article);
@@ -30075,7 +30328,7 @@ function ouvrirCibleNotif_(n) {
   else if (n.type === "avis") changerOngletVendeur("avis");
   else if (n.type === "avoir") changerOngletVendeur("comptes");
   else if (n.type === "rupture" && n.reference && typeof ouvrirFenetreStatutCommande === "function") ouvrirFenetreStatutCommande(n.reference);
-  else if (n.type === "stock" && n.produit && typeof ouvrirFicheProduitVendeur === "function") ouvrirFicheProduitVendeur(n.produit.nom, n.produit.categorie);
+  else if (n.type === "stock" && n.produit && typeof ouvrirFicheProduitVendeur === "function") ouvrirFicheProduitVendeur(n.produit.nom, n.produit.categorie, "variantes");
   else if (n.type === "stock" && n.articleId && typeof trouverArticle === "function") {
     var article = trouverArticle(n.articleId);
     if (article && typeof ouvrirFormulaireArticle === "function") ouvrirFormulaireArticle(article);
