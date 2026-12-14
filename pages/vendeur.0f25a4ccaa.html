@@ -14138,6 +14138,13 @@
             <textarea id="produit-commun-description" rows="4" maxlength="2000" placeholder="Présentation de l'article, matière, conseils de port…"></textarea>
             <span class="seller-field-hint">Affichée sur la fiche du client pour toutes les variantes qui n'ont pas leur propre description (onglet « Variantes et stock », détails de la variante). Changer l'une ne modifie jamais l'autre.</span>
           </label>
+          <label class="seller-field-wide">Dossier des images dans le Drive
+            <input id="produit-commun-dossier-images" type="text" list="liste-dossiers-images" autocomplete="off" placeholder="Automatique : un dossier au nom du produit">
+            <datalist id="liste-dossiers-images"></datalist>
+            <span class="seller-field-hint">Dans « Images boutique GDB » du Drive, ex. « Insignes de base fédé » (sous-dossier : « Insignes/Bandes »). Une variante réservée à un seul groupe va dans un sous-dossier au nom du groupe. Les images déjà présentes sont rangées à l'enregistrement.
+              <button type="button" class="seller-lien-bouton" onclick="rangerImagesDriveUI_(false)">Ranger les images de ce produit</button> ·
+              <button type="button" class="seller-lien-bouton" onclick="rangerImagesDriveUI_(true)">Ranger toutes les images de la boutique</button></span>
+          </label>
           <div class="seller-field-wide seller-etiquette-ajout" id="produit-commun-etiquette-ajout">
             <button type="button" class="seller-secondary-button" onclick="afficherEtiquetteProduit_(true)"><i class="fa-solid fa-plus"></i> Ajouter une étiquette</button>
             <span class="seller-field-hint">Badge « Nouveauté », « Promo »… sur la fiche du client.</span>
@@ -24550,6 +24557,12 @@
       // Description du PRODUIT : lue sur la 1re variante qui en porte une.
       var porteuseDescription = variantes.find(function (v) { return v.descriptionGenerale; }) || modele;
       setValueIfExists("produit-commun-description", porteuseDescription.descriptionGenerale || "");
+      // Dossier des images dans le Drive (vide = automatique, au nom du produit).
+      var porteuseDossier = variantes.find(function (v) { return v.dossierImages; }) || modele;
+      setValueIfExists("produit-commun-dossier-images", porteuseDossier.dossierImages || "");
+      var champDossier = document.getElementById("produit-commun-dossier-images");
+      if (champDossier) champDossier.placeholder = "Automatique : dossier « " + (modele.nom || "") + " »";
+      chargerDossiersImagesDrive_();
       // Etiquette lue sur la 1re variante qui en porte une : sur des donnees
       // anciennes, elle a pu n'etre saisie que sur une seule ligne alors
       // qu'elle est desormais un reglage de niveau produit.
@@ -25191,7 +25204,8 @@
       categorie: (document.getElementById("produit-commun-rayons") || {}).value || "",
       descriptionGenerale: (document.getElementById("produit-commun-description") || {}).value || "",
       etiquette: (document.getElementById("produit-commun-etiquette") || {}).value || "",
-      etiquetteExpiration: (document.getElementById("produit-commun-etiquette-expiration") || {}).value || ""
+      etiquetteExpiration: (document.getElementById("produit-commun-etiquette-expiration") || {}).value || "",
+      dossierImages: (document.getElementById("produit-commun-dossier-images") || {}).value || ""
     };
     if (!splitMultiValue(parametres.categorie).length) { afficherMessageVendeur("Choisissez au moins un rayon.", "error"); return; }
 
@@ -25225,6 +25239,45 @@
       .enregistrerParametresProduit({ nom: fiche.nom, categorie: fiche.categorie }, parametres);
   }
   window.enregistrerParametresProduitUI = enregistrerParametresProduitUI;
+
+  // Dossiers deja presents dans « Images boutique GDB » : proposes dans le
+  // champ « Dossier des images » (une seule lecture par session).
+  function chargerDossiersImagesDrive_() {
+    if (sellerState.dossiersImagesCharges) return;
+    sellerState.dossiersImagesCharges = true;
+    google.script.run
+      .withSuccessHandler(function (chemins) {
+        var liste = document.getElementById("liste-dossiers-images");
+        if (!liste) return;
+        liste.innerHTML = "";
+        (chemins || []).forEach(function (c) { var o = document.createElement("option"); o.value = c; liste.appendChild(o); });
+      })
+      .withFailureHandler(function () { sellerState.dossiersImagesCharges = false; })
+      .listerDossiersImagesDrive();
+  }
+
+  // Range dans le Drive les images deja presentes : celles du produit ouvert,
+  // ou toutes celles de la boutique (par lots : relancer si besoin).
+  function rangerImagesDriveUI_(toutes) {
+    var fiche = sellerState.ficheProduit;
+    if (!toutes && !fiche) return;
+    if (toutes && !confirm("Ranger toutes les images de la boutique dans le Drive ? Les fichiers sont déplacés et renommés (les liens de la boutique restent valables). Cela peut prendre quelques minutes.")) return;
+    afficherMessageVendeur(toutes ? "Rangement de toutes les images en cours (quelques minutes)…" : "Rangement des images du produit…", "chargement");
+    google.script.run
+      .withSuccessHandler(function (b) {
+        b = b || {};
+        var texte = "Images rangées : " + (b.deplacees || 0) + " déplacée(s), " + (b.renommees || 0) + " renommée(s), " + (b.dejaRangees || 0) + " déjà en place" +
+          (b.ignorees ? ", " + b.ignorees + " ignorée(s) (hors du dossier des images de la boutique ou introuvables)" : "") +
+          (b.dossiersVides ? ", " + b.dossiersVides + " ancien(s) dossier(s) vide(s) mis à la corbeille" : "") + ".";
+        if (b.termine === false) texte += " Pas encore terminé : cliquez à nouveau pour continuer.";
+        afficherMessageVendeur(texte, b.termine === false ? "info" : "success");
+        sellerState.dossiersImagesCharges = false;
+        chargerDossiersImagesDrive_();
+      })
+      .withFailureHandler(function (err) { afficherMessageVendeur("Rangement impossible : " + getErrorMessage(err), "error"); })
+      .rangerImagesDrive(toutes ? "" : fiche.nom);
+  }
+  window.rangerImagesDriveUI_ = rangerImagesDriveUI_;
 
   // Nouvelle variante = nouvelle ligne pour le MEME produit : on pre-remplit
   // nom et rayon(s), le vendeur n'a plus qu'a saisir ce qui differe.
