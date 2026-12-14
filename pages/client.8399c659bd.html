@@ -10838,32 +10838,24 @@
     return visibles.length ? visibles : options;
   }
 
-  // FICHE PRODUIT : toutes les variantes, séparées entre celles qui correspondent aux filtres (groupe / unité) et les autres.
-  // Dans chaque ensemble, celles en stock passent avant celles en rupture. Sans filtre, ou si tout (ou rien) ne correspond,
-  // aucune séparation : liste d'origine. parDefaut = variante affichée à l'ouverture (jamais une variante hors sélection tant
-  // qu'une variante de la sélection existe, même en rupture).
+  // FICHE PRODUIT : avec un filtre groupe / unité actif, seules les variantes qui y correspondent sont proposées
+  // (la liste « Autres variantes (hors de votre sélection) » a été retirée à la demande du responsable, 14/12/2026 :
+  // pour voir les autres, le client enlève ou change son filtre). Sans filtre, ou si aucune variante ne correspond,
+  // toutes les variantes. L'ordre est toujours celui choisi par le vendeur (OrdreVariante) ; parDefaut = première
+  // variante en stock de la liste, sinon la première.
+  // groupes / idsCorrespondent restent dans la réponse (toujours null) pour les appelants existants.
   function getOptionsFichePourArticle(article, filtresOverride) {
     var options = getOptions(article);
     var filters = filtresOverride || getCurrentShopFilters();
     var filtresActifs = filters.lieux.length > 0 || filters.unites.length > 0;
-    var correspondent = [], autres = [];
-    options.forEach(function (option) {
-      (filtresActifs && !optionMatchesCurrentFilters(article, option, filters) ? autres : correspondent).push(option);
-    });
     var enStockD = function (option) { return stockAchetable_(option) > 0; };
-    var trier = function (liste) {
-      return liste.filter(enStockD).concat(liste.filter(function (o) { return !enStockD(o); }));
-    };
-    if (filtresActifs && correspondent.length && autres.length) {
-      var c = trier(correspondent), a = trier(autres);
-      var ids = {};
-      c.forEach(function (o) { ids[String(o.ID)] = true; });
-      return { options: c.concat(a), groupes: { correspondent: c, autres: a }, idsCorrespondent: ids, parDefaut: c.find(enStockD) || c[0] };
+    if (filtresActifs) {
+      var correspondent = options.filter(function (option) { return optionMatchesCurrentFilters(article, option, filters); });
+      if (correspondent.length) options = correspondent;
     }
     return { options: options, groupes: null, idsCorrespondent: null, parDefaut: options.find(enStockD) || options[0] || null };
   }
 
-  // Phrase d'aide sous le choix de variante : rupture dans la sélection, ou variante choisie hors de la sélection.
   function majAvisSelectionFiche_() {
     var champ = document.getElementById("product-option-field");
     if (!champ) return;
