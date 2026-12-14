@@ -16154,9 +16154,12 @@ function afficherErreurPaiement(message) {
       if (mode === "pertinence") {
         // 1. articles avec etiquette (Nouveaute, Promo...) en tete.
         // 2. puis Insignes, puis Equipement, puis les autres rayons (alphabetique).
-        // 3. a rang egal, ordre d'origine garde (stable) : les articles du meme
-        //    type restent cote a cote (ex. toutes les bandes ensemble), comme
-        //    ils le sont deja dans la feuille Articles.
+        // 3. dans un rayon, l'ordre choisi par le vendeur (OrdreProduit, liste
+        //    des articles vendeur en mode « comme dans la boutique », 15/12/2026) ;
+        // 4. a rang egal (produits jamais ranges), ordre d'origine garde
+        //    (stable) : celui des lignes de la feuille Articles.
+        // Meme regle cote vendeur : cleOrdreBoutique_ (SCRIPT_Vendeur.html).
+        var rangProduit = function (a) { var n = Number(a && a.OrdreProduit); return a && a.OrdreProduit != null && a.OrdreProduit !== "" && n > 0 ? n : Infinity; };
         return liste.map(function (a, i) { return { a: a, i: i }; }).sort(function (x, y) {
           var badge = aEtiquette(y.a) - aEtiquette(x.a);
           if (badge) return badge;
@@ -16167,6 +16170,8 @@ function afficherErreurPaiement(message) {
             var cmpCat = catX.localeCompare(catY, "fr", { sensitivity: "base" });
             if (cmpCat) return cmpCat;
           }
+          var px = rangProduit(x.a), py = rangProduit(y.a);
+          if (px !== py) return px < py ? -1 : 1;
           return x.i - y.i;
         }).map(function (x) { return x.a; });
       }

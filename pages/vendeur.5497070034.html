@@ -13132,6 +13132,9 @@
   #product-detail-variants .seller-variant-editor-row[data-id] :is(button, img) { cursor: pointer; }
   .seller-variant-editor-row.is-depot-avant { box-shadow: 0 -3px 0 0 var(--seller-blue); }
   .seller-variant-editor-row.is-depot-apres { box-shadow: 0 3px 0 0 var(--seller-blue); }
+  .seller-product-card.is-depot-avant { box-shadow: -4px 0 0 0 var(--seller-blue); }
+  .seller-product-card.is-depot-apres { box-shadow: 4px 0 0 0 var(--seller-blue); }
+  .seller-product-card.is-deplacee { outline: 2px solid var(--seller-blue); outline-offset: 2px; }
   .seller-variant-editor-row.is-deplacee { outline: 2px solid var(--seller-blue); outline-offset: 1px; transition: outline-color .9s; }
   .seller-variant-image-edit.is-heritee { opacity: .55; }
   /* Enregistrement en cours / enregistré : retour visible et non bloquant */
@@ -13769,6 +13772,7 @@
               <option value="unites">Regrouper par type d'unite</option>
             </select>
             <select id="seller-ordre-articles" aria-label="Ordre des articles" onchange="changerOrdreArticlesVendeur_(this.value)" title="Ordre d'affichage des articles dans chaque onglet">
+              <option value="boutique">Ordre : comme dans la boutique (modifiable)</option>
               <option value="nom">Ordre : nom (A → Z)</option>
               <option value="alerte">Ordre : à réapprovisionner d'abord</option>
               <option value="stock-asc">Ordre : stock croissant</option>
@@ -21979,15 +21983,102 @@
   }
 
   // Ordre des articles dans la liste (le regroupement par rayon/lieu/unité reste à part).
-  sellerState.ordreArticles = "nom";
+  sellerState.ordreArticles = "boutique";
   function changerOrdreArticlesVendeur_(valeur) {
-    sellerState.ordreArticles = valeur || "nom";
+    sellerState.ordreArticles = valeur || "boutique";
+    var choix = document.getElementById("seller-ordre-articles");
+    if (choix && choix.value !== sellerState.ordreArticles) choix.value = sellerState.ordreArticles;
     try { localStorage.setItem("boutique_ordre_articles_v1", sellerState.ordreArticles); } catch (e) { /* mémoire seule */ }
     filtrerArticlesVendeur();
   }
   window.changerOrdreArticlesVendeur_ = changerOrdreArticlesVendeur_;
+  // ---- Ordre des PRODUITS dans la boutique (OrdreProduit, 15/12/2026) ----
+  // Meme regle que le tri « Pertinence » du catalogue client
+  // (trierCatalogue_, SCRIPT_Client_Finitions.html) : etiquette active
+  // d'abord, puis rayon principal (Insignes, Equipement, puis les autres par
+  // ordre alphabetique), puis le rang choisi par le vendeur, puis l'ordre des
+  // lignes de la feuille pour les produits jamais ranges.
+  function rayonPrincipal_(groupe) { return String(splitMultiValue(groupe.categorie)[0] || "").trim(); }
+  function rangRayonBoutique_(rayon) {
+    var c = String(rayon || "").toLowerCase();
+    return c === "insignes" ? 0 : (c === "équipement" || c === "equipement") ? 1 : 2;
+  }
+  function aEtiquetteBoutique_(groupe) { return groupe.variants.some(etiquetteVendeurEstActive) ? 1 : 0; }
+  function rangProduitBoutique_(groupe) {
+    var v = groupe.variants.find(function (x) { return x.ordreProduit != null && x.ordreProduit !== "" && Number(x.ordreProduit) > 0; });
+    return v ? Number(v.ordreProduit) : Infinity;
+  }
+  function premiereLigneProduit_(groupe) {
+    return groupe.variants.reduce(function (m, v) { return Math.min(m, Number(v.rowNumber) || Infinity); }, Infinity);
+  }
+  // Deux produits ne s'echangent que dans le meme « bloc » du catalogue
+  // (meme etat d'etiquette, meme rayon principal) : ailleurs leur rang ne
+  // changerait rien a l'affichage.
+  function blocOrdreBoutique_(groupe) { return aEtiquetteBoutique_(groupe) + "|" + rayonPrincipal_(groupe).toLowerCase(); }
+  function comparerOrdreBoutique_(a, b) {
+    var badge = aEtiquetteBoutique_(b) - aEtiquetteBoutique_(a);
+    if (badge) return badge;
+    var ra = rayonPrincipal_(a), rb = rayonPrincipal_(b);
+    var na = rangRayonBoutique_(ra), nb = rangRayonBoutique_(rb);
+    if (na !== nb) return na - nb;
+    if (na === 2) { var c = ra.localeCompare(rb, "fr", { sensitivity: "base" }); if (c) return c; }
+    var pa = rangProduitBoutique_(a), pb = rangProduitBoutique_(b);
+    if (pa !== pb) return pa < pb ? -1 : 1;
+    return premiereLigneProduit_(a) - premiereLigneProduit_(b);
+  }
+  function cleProduitOrdre_(groupe) { return (groupe.categorie || "") + "||" + (groupe.nom || ""); }
+
+  // Deplace un produit juste avant/apres un autre, applique tout de suite a
+  // l'ecran (rang 1, 2, 3... sur TOUS les produits), puis enregistre (envoi
+  // regroupe : plusieurs deplacements coup sur coup = un seul appel).
+  var minuteurOrdreProduits_ = null;
+  function deplacerProduitBoutique_(cleSource, cleVoisin, apres) {
+    if (!cleSource || cleSource === cleVoisin) return;
+    var groupes = grouperArticles((sellerState.dashboard && sellerState.dashboard.articles) || []).sort(comparerOrdreBoutique_);
+    var cles = groupes.map(cleProduitOrdre_);
+    var iSource = cles.indexOf(cleSource);
+    if (iSource === -1 || cles.indexOf(cleVoisin) === -1) return;
+    var source = groupes.splice(iSource, 1)[0];
+    cles.splice(iSource, 1);
+    groupes.splice(cles.indexOf(cleVoisin) + (apres ? 1 : 0), 0, source);
+    groupes.forEach(function (g, i) { g.variants.forEach(function (v) { v.ordreProduit = i + 1; }); });
+    if (sellerState.ordreArticles !== "boutique") changerOrdreArticlesVendeur_("boutique");
+    else filtrerArticlesVendeur();
+    var carte = document.querySelector('#articles-grouped-list .seller-product-card[data-cle="' + cleSource.replace(/["\\]/g, "") + '"]');
+    if (carte) {
+      carte.classList.add("is-deplacee");
+      window.setTimeout(function () { carte.classList.remove("is-deplacee"); }, 900);
+      if (carte.scrollIntoView) carte.scrollIntoView({ block: "nearest" });
+    }
+    var liste = groupes.map(function (g) { return { nom: g.nom, categorie: g.categorie }; });
+    window.clearTimeout(minuteurOrdreProduits_);
+    minuteurOrdreProduits_ = window.setTimeout(function () {
+      google.script.run
+        .withSuccessHandler(function () { afficherMessageVendeur("Ordre de la boutique enregistré.", "success"); })
+        .withFailureHandler(function (err) { afficherMessageVendeur("Ordre non enregistré : " + getErrorMessage(err), "error"); })
+        .enregistrerOrdreProduits(liste);
+    }, 700);
+  }
+
+  // sens -1 = avancer (plus tot dans la boutique), +1 = reculer, par rapport
+  // aux cartes AFFICHEES du meme bloc (meme etiquette, meme rayon principal).
+  function deplacerProduitDUnCran_(groupe, sens) {
+    if (sellerState.ordreArticles !== "boutique") changerOrdreArticlesVendeur_("boutique");
+    var cle = cleProduitOrdre_(groupe), bloc = blocOrdreBoutique_(groupe);
+    var cartes = Array.prototype.slice.call(document.querySelectorAll("#articles-grouped-list .seller-product-card[data-cle]"))
+      .filter(function (c) { return c.dataset.blocOrdre === bloc; });
+    var index = cartes.findIndex(function (c) { return c.dataset.cle === cle; });
+    var voisine = cartes[index + sens];
+    if (index === -1 || !voisine) {
+      afficherMessageVendeur(sens < 0 ? "Ce produit est déjà le premier de son rayon dans la boutique." : "Ce produit est déjà le dernier de son rayon dans la boutique.");
+      return;
+    }
+    deplacerProduitBoutique_(cle, voisine.dataset.cle, sens > 0);
+  }
+
   function ordonnerGroupesArticles_(groupes) {
-    var mode = sellerState.ordreArticles || "nom";
+    var mode = sellerState.ordreArticles || "boutique";
+    if (mode === "boutique") return groupes.slice().sort(comparerOrdreBoutique_);
     if (mode === "nom") return groupes;
     var stock = function (g) { return g.variants.reduce(function (t, v) { return t + Number(v.stock || 0); }, 0); };
     var prixMin = function (g) { return g.variants.reduce(function (m, v) { return Math.min(m, Number(v.prix || 0)); }, Infinity); };
@@ -22100,7 +22191,7 @@
     });
   }
 
-  try { sellerState.ordreArticles = localStorage.getItem("boutique_ordre_articles_v1") || "nom"; } catch (e) { sellerState.ordreArticles = "nom"; }
+  try { sellerState.ordreArticles = localStorage.getItem("boutique_ordre_articles_v1") || "boutique"; } catch (e) { sellerState.ordreArticles = "boutique"; }
   document.addEventListener("DOMContentLoaded", function () { var s = document.getElementById("seller-ordre-articles"); if (s) s.value = sellerState.ordreArticles; });
 
   // Reflet cote vendeur de getEtiquetteValide_ (BACK_Articles_commandes.js) :
@@ -22247,6 +22338,8 @@
       card.dataset.valeur = premiereVariante[CHAMP_PAR_AXE_VENDEUR[sellerState.axeTri] || "categorie"] || "";
 
       card.dataset.cle = cleSelectionProduit_(group);
+      card.dataset.blocOrdre = blocOrdreBoutique_(group);
+      if ((sellerState.ordreArticles || "boutique") === "boutique") card.title = "Cliquer pour modifier. Glisser sur une autre carte du même rayon pour changer l'ordre dans la boutique, ou sur un onglet de rayon pour le déplacer";
       if (sellerState.selectionProduits && sellerState.selectionProduits[card.dataset.cle]) card.classList.add("is-selected");
 
       card.innerHTML = [
@@ -22278,10 +22371,43 @@
         if (sellerState.selectionProduits || card._appuiLong) { event.preventDefault(); return; }
         event.dataTransfer.setData("text/plain", JSON.stringify({ nom: group.nom, valeur: card.dataset.valeur }));
         event.dataTransfer.effectAllowed = "move";
+        sellerState.produitGlisse = { cle: card.dataset.cle, bloc: card.dataset.blocOrdre };
         card.classList.add("is-dragging");
       });
       card.addEventListener("dragend", function () {
         card.classList.remove("is-dragging");
+        sellerState.produitGlisse = null;
+        document.querySelectorAll(".seller-product-card.is-depot-avant, .seller-product-card.is-depot-apres").forEach(function (c) {
+          c.classList.remove("is-depot-avant", "is-depot-apres");
+        });
+      });
+      // Ordre de la boutique : deposer une carte sur une autre du meme bloc
+      // la range juste avant (moitie gauche) ou juste apres (moitie droite).
+      function depotOrdrePossible_() {
+        var g = sellerState.produitGlisse;
+        return (sellerState.ordreArticles || "boutique") === "boutique" && g && g.cle !== card.dataset.cle && g.bloc === card.dataset.blocOrdre;
+      }
+      card.addEventListener("dragover", function (event) {
+        if (!depotOrdrePossible_()) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        var cadre = card.getBoundingClientRect();
+        var apres = event.clientX > cadre.left + cadre.width / 2;
+        card.classList.toggle("is-depot-avant", !apres);
+        card.classList.toggle("is-depot-apres", apres);
+      });
+      card.addEventListener("dragleave", function (event) {
+        if (!card.contains(event.relatedTarget)) card.classList.remove("is-depot-avant", "is-depot-apres");
+      });
+      card.addEventListener("drop", function (event) {
+        var apres = card.classList.contains("is-depot-apres");
+        card.classList.remove("is-depot-avant", "is-depot-apres");
+        if (!depotOrdrePossible_()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        var cle = sellerState.produitGlisse.cle;
+        sellerState.produitGlisse = null;
+        deplacerProduitBoutique_(cle, card.dataset.cle, apres);
       });
       // Ouvre la FICHE PRODUIT (liste de toutes les variantes), pas la
       // fiche d'une seule variante : sinon les variantes autres que la
@@ -22314,6 +22440,9 @@
             if (art) ouvrirFormulaireArticle(art);
           } },
           { label: "Paramètres du produit", icone: "fa-gear", action: function () { ouvrirParametresProduit(group.nom, group.categorie); } },
+          { separateur: true },
+          { label: "Avancer dans la boutique", icone: "fa-arrow-left", action: function () { deplacerProduitDUnCran_(group, -1); } },
+          { label: "Reculer dans la boutique", icone: "fa-arrow-right", action: function () { deplacerProduitDUnCran_(group, 1); } },
           { separateur: true },
           { label: "Dupliquer" + (premierRayon ? ' dans "' + premierRayon + '"' : ""), icone: "fa-copy", action: function () {
             if (premierRayon) dupliquerProduitDansRayonUI(group.nom, premierRayon);
