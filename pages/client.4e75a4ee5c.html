@@ -9230,7 +9230,11 @@
       card.style.setProperty("--i", index);
 
       var etiquetteCarte = firstOption.Etiquette || "";
-      var lienImageCarte = getOptionImage(firstOption) || article.LienImage || "";
+      // Image generale choisie par le vendeur (« Changer l'image de l'article »)
+      // en priorite : avant le 14/12/2026 la carte prenait toujours l'image de
+      // la 1re variante en stock, et l'image generale n'apparaissait jamais
+      // pour un produit dont les variantes ont chacune leur photo.
+      var lienImageCarte = article.ImageGenerale || getOptionImage(firstOption) || article.LienImage || "";
 
       card.innerHTML = [
         '<div class="product-card-image">',
