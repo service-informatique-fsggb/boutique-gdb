@@ -13120,7 +13120,19 @@
   .seller-rendu-case.is-envoi { opacity: .6; pointer-events: none; }
   /* Description propre à une variante (détails de la ligne) */
   .seller-variant-description { grid-column: 1 / -1; }
-  .seller-variant-description textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: inherit; font-size: 14px; }
+  .seller-variant-description textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: inherit; font-size: 14px; overflow-y: hidden; }
+  /* Ordre des variantes (14/12/2026) : petits controles plats + reperes de depot */
+  .seller-variant-ordre { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--seller-muted, inherit); }
+  .seller-variant-ordre > span { font-weight: bold; color: var(--seller-blue); }
+  .seller-variant-ordre button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 1px solid var(--seller-soft); border-radius: var(--radius-field); background: var(--seller-white); color: var(--seller-blue); font-size: 13px; cursor: pointer; }
+  .seller-variant-ordre button:hover { border-color: var(--seller-blue); }
+  .seller-variant-ordre small { font-size: 12px; opacity: .8; }
+  #product-detail-variants .seller-variant-editor-row[data-id] { cursor: grab; }
+  #product-detail-variants .seller-variant-editor-row[data-id] :is(input, textarea, select, button, img) { cursor: auto; }
+  #product-detail-variants .seller-variant-editor-row[data-id] :is(button, img) { cursor: pointer; }
+  .seller-variant-editor-row.is-depot-avant { box-shadow: 0 -3px 0 0 var(--seller-blue); }
+  .seller-variant-editor-row.is-depot-apres { box-shadow: 0 3px 0 0 var(--seller-blue); }
+  .seller-variant-editor-row.is-deplacee { outline: 2px solid var(--seller-blue); outline-offset: 1px; transition: outline-color .9s; }
   .seller-variant-image-edit.is-heritee { opacity: .55; }
   /* Enregistrement en cours / enregistré : retour visible et non bloquant */
   .seller-variant-editor-row.is-saving, .seller-variant-editor-row.is-saved { position: relative; }
@@ -22051,12 +22063,19 @@
     majFiltresActifsVendeur_();
   }
 
+  // Rayon, puis produit, puis, A L'INTERIEUR d'un produit, le rang choisi
+  // par le vendeur (OrdreVariante : glisser-deposer ou Monter/Descendre sur
+  // la fiche produit), puis l'ordre alphabetique pour les variantes pas encore
+  // rangees. Meme regle cote client : comparerVariantesProduit_ (serveur).
   function sortArticlesVendeur(a, b) {
-    return [a.categorie, a.nom, a.description, a.id].join(" ").localeCompare(
-      [b.categorie, b.nom, b.description, b.id].join(" "),
-      "fr",
-      { sensitivity: "base" }
-    );
+    var options = { sensitivity: "base" };
+    function comparer(x, y) { return String(x == null ? "" : x).localeCompare(String(y == null ? "" : y), "fr", options); }
+    var c = comparer(a.categorie, b.categorie) || comparer(a.nom, b.nom);
+    if (c) return c;
+    var oa = a.ordreVariante == null || a.ordreVariante === "" ? Infinity : Number(a.ordreVariante);
+    var ob = b.ordreVariante == null || b.ordreVariante === "" ? Infinity : Number(b.ordreVariante);
+    if (oa !== ob) return oa < ob ? -1 : 1;
+    return comparer(a.description, b.description) || comparer(a.id, b.id);
   }
 
   function grouperArticles(articles) {
@@ -23914,6 +23933,72 @@
     var deplie = ligne.classList.toggle("is-expanded");
     if (deplie === depliageParDefautActif()) delete sellerState.varianteFicheDepliees[id];
     else sellerState.varianteFicheDepliees[id] = deplie;
+    if (deplie) ligne.querySelectorAll("textarea").forEach(ajusterHauteurTexte_);
+  }
+
+  // Champ de texte a la hauteur de son contenu (description de variante) :
+  // plus besoin de l'agrandir a la main pour lire un texte deja saisi. Un
+  // champ masque (ligne repliee) n'a pas de hauteur mesurable : il est ajuste
+  // au depliage (basculerExpansionLigne) ou apres l'affichage de la liste.
+  function ajusterHauteurTexte_(zone) {
+    if (!zone || !zone.offsetParent) return;
+    zone.style.height = "auto";
+    zone.style.height = (zone.scrollHeight + zone.offsetHeight - zone.clientHeight) + "px";
+  }
+
+  // ORDRE DES VARIANTES d'un produit (colonne OrdreVariante) : le vendeur le
+  // choisit ici, le client voit ses options dans le meme ordre. On envoie
+  // toujours l'ordre COMPLET du produit (toutes ses variantes, rang 1, 2...).
+  // Applique tout de suite a l'ecran ; envoi au serveur regroupe (plusieurs
+  // clics Monter/Descendre coup sur coup = un seul enregistrement).
+  var minuteurOrdreVariantes_ = null;
+
+  function deplacerVarianteDansOrdre_(id, voisinId, apres) {
+    var ids = variantesDuProduitCourant().map(function (v) { return String(v.id); });
+    id = String(id); voisinId = String(voisinId);
+    if (id === voisinId || ids.indexOf(id) === -1 || ids.indexOf(voisinId) === -1) return;
+    ids.splice(ids.indexOf(id), 1);
+    ids.splice(ids.indexOf(voisinId) + (apres ? 1 : 0), 0, id);
+    appliquerOrdreVariantes_(ids, id);
+  }
+
+  // sens : -1 = monter, +1 = descendre, par rapport aux lignes AFFICHEES
+  // (un filtre lieu/unite peut en masquer certaines).
+  function deplacerVarianteDUnCran_(id, sens) {
+    var lignes = Array.prototype.slice.call(document.querySelectorAll("#product-detail-variants .seller-variant-editor-row[data-id]"));
+    var index = lignes.findIndex(function (l) { return l.dataset.id === String(id); });
+    var voisine = lignes[index + sens];
+    if (index === -1 || !voisine) {
+      afficherMessageVendeur(sens < 0 ? "Cette variante est déjà en tête de liste." : "Cette variante est déjà en fin de liste.");
+      return;
+    }
+    deplacerVarianteDansOrdre_(id, voisine.dataset.id, sens > 0);
+  }
+
+  function appliquerOrdreVariantes_(ids, idDeplace) {
+    var fiche = sellerState.ficheProduit;
+    if (!fiche) return;
+    var articles = (sellerState.dashboard && sellerState.dashboard.articles) || [];
+    var rangs = {};
+    ids.forEach(function (id, index) { rangs[id] = index + 1; });
+    articles.forEach(function (a) {
+      if (rangs[String(a.id)]) a.ordreVariante = rangs[String(a.id)];
+    });
+    rendreFicheProduitVendeur();
+    var ligne = idDeplace && document.querySelector('#product-detail-variants .seller-variant-editor-row[data-id="' + String(idDeplace).replace(/"/g, "") + '"]');
+    if (ligne) {
+      ligne.classList.add("is-deplacee");
+      window.setTimeout(function () { ligne.classList.remove("is-deplacee"); }, 900);
+      if (ligne.scrollIntoView) ligne.scrollIntoView({ block: "nearest" });
+    }
+    var reperage = { nom: fiche.nom, categorie: fiche.categorie };
+    window.clearTimeout(minuteurOrdreVariantes_);
+    minuteurOrdreVariantes_ = window.setTimeout(function () {
+      google.script.run
+        .withSuccessHandler(function () { afficherMessageVendeur("Ordre des variantes enregistré.", "success"); })
+        .withFailureHandler(function (err) { afficherMessageVendeur("Ordre non enregistré : " + getErrorMessage(err), "error"); })
+        .enregistrerOrdreVariantes(reperage, ids);
+    }, 700);
   }
 
   // axeGroupement (null si la liste n'est pas regroupee) determine si la
@@ -24113,6 +24198,12 @@
       '<option value="Archive"' + (variante.statut === "Archive" ? " selected" : "") + '>Archive</option>',
       '</select></label>',
       '</div>',
+      '<div class="seller-variant-ordre">' +
+        '<span>Position dans la liste</span>' +
+        '<button type="button" data-ordre="-1" title="Monter cette variante d\'un cran"><i class="fa-solid fa-arrow-up"></i> Monter</button>' +
+        '<button type="button" data-ordre="1" title="Descendre cette variante d\'un cran"><i class="fa-solid fa-arrow-down"></i> Descendre</button>' +
+        '<small>ou glissez la ligne. Le client voit les variantes dans cet ordre.</small>' +
+      '</div>',
       construireCodesVariante_(variante),
       '</div>'
     ].join("");
@@ -24125,6 +24216,16 @@
     });
 
     brancherCodesVariante_(ligne, variante);
+
+    var zoneDescription = ligne.querySelector('textarea[data-champ="commentaireClient"]');
+    if (zoneDescription) zoneDescription.addEventListener("input", function () { ajusterHauteurTexte_(zoneDescription); });
+
+    ligne.querySelectorAll("[data-ordre]").forEach(function (bouton) {
+      bouton.addEventListener("click", function (event) {
+        event.stopPropagation();
+        deplacerVarianteDUnCran_(variante.id, Number(bouton.getAttribute("data-ordre")));
+      });
+    });
 
     ligne.querySelector(".seller-variant-toggle-details").addEventListener("click", function (event) {
       event.stopPropagation();
@@ -24230,11 +24331,42 @@
         nom: variante.nom, categorie: variante.categorie, description: variante.description
       }));
       event.dataTransfer.effectAllowed = "move";
+      sellerState.varianteGlisseeId = String(variante.id);
       window.setTimeout(function () { ligne.classList.add("is-dragging"); }, 0);
     });
 
     ligne.addEventListener("dragend", function () {
       ligne.classList.remove("is-dragging");
+      sellerState.varianteGlisseeId = null;
+      document.querySelectorAll(".seller-variant-editor-row.is-depot-avant, .seller-variant-editor-row.is-depot-apres").forEach(function (l) {
+        l.classList.remove("is-depot-avant", "is-depot-apres");
+      });
+    });
+
+    // Deposer une variante sur une autre de la liste = la ranger juste avant
+    // (moitie haute de la ligne) ou juste apres (moitie basse).
+    ligne.addEventListener("dragover", function (event) {
+      var idGlisse = sellerState.varianteGlisseeId;
+      if (!idGlisse || idGlisse === String(variante.id)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      var cadre = ligne.getBoundingClientRect();
+      var apres = event.clientY > cadre.top + cadre.height / 2;
+      ligne.classList.toggle("is-depot-avant", !apres);
+      ligne.classList.toggle("is-depot-apres", apres);
+    });
+    ligne.addEventListener("dragleave", function (event) {
+      if (!ligne.contains(event.relatedTarget)) ligne.classList.remove("is-depot-avant", "is-depot-apres");
+    });
+    ligne.addEventListener("drop", function (event) {
+      var idGlisse = sellerState.varianteGlisseeId;
+      var apres = ligne.classList.contains("is-depot-apres");
+      ligne.classList.remove("is-depot-avant", "is-depot-apres");
+      if (!idGlisse || idGlisse === String(variante.id)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      sellerState.varianteGlisseeId = null;
+      deplacerVarianteDansOrdre_(idGlisse, variante.id, apres);
     });
 
     ligne.addEventListener("contextmenu", function (event) {
@@ -24242,6 +24374,9 @@
       event.stopPropagation();
       var art = trouverArticle(variante.id);
       ouvrirMenuContextuel(event, [
+        { label: "Monter d'un cran", icone: "fa-arrow-up", action: function () { deplacerVarianteDUnCran_(variante.id, -1); } },
+        { label: "Descendre d'un cran", icone: "fa-arrow-down", action: function () { deplacerVarianteDUnCran_(variante.id, 1); } },
+        { separateur: true },
         { label: "Archiver cette variante", icone: "fa-box-archive", action: function () { if (art) archiverArticle(art); } },
         { separateur: true },
         { label: "Supprimer définitivement", icone: "fa-trash", danger: true, action: function () { supprimerArticleDirect(variante.id); } }
@@ -24465,6 +24600,7 @@
     visibles.forEach(function (variante) {
       conteneur.appendChild(construireLigneVariante(variante, null));
     });
+    conteneur.querySelectorAll('textarea[data-champ="commentaireClient"]').forEach(ajusterHauteurTexte_);
   }
 
   // Lignes = TOUS les lieux du referentiel, colonnes = TOUS les types
