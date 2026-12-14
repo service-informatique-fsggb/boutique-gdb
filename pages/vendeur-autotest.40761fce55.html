@@ -27761,6 +27761,20 @@
   // ne fait que decider quoi re-afficher UNE FOIS la suppression confirmee
   // (ex: la fiche produit a besoin de savoir s'il restait des variantes), il
   // reste donc dans le callback de succes.
+  // Fiche produit ouverte et visible : la redessiner apres un retrait (ou une
+  // remise en place) de variante ; plus aucune variante = retour a la liste.
+  function rafraichirFicheApresRetrait_() {
+    var liste = document.getElementById("product-detail-variants");
+    if (!sellerState.ficheProduit || !liste || !liste.offsetParent) return;
+    if (variantesDuProduitCourant().length) rendreFicheProduitVendeur();
+    else changerOngletVendeur("articles");
+  }
+
+  // Suppression d'une variante : retiree de l'ecran DES la confirmation
+  // (14/12/2026). Avant, elle restait affichee jusqu'a la reponse du serveur,
+  // qui supprime la ligne puis renvoie tout le tableau de bord (plusieurs
+  // secondes) : on croyait que le clic n'avait pas marche. En cas d'echec,
+  // la variante est remise a sa place avec un message d'erreur.
   function supprimerArticleDirect(id, apresSucces, fermerAvant) {
     if (!id) return;
     if (!confirm("Supprimer definitivement cette variante ? Cette action retire la ligne de la base articles.")) return;
@@ -27768,6 +27782,16 @@
     if (fermerAvant && typeof apresSucces === "function") {
       apresSucces();
       apresSucces = null;
+    }
+
+    var articles = (sellerState.dashboard && sellerState.dashboard.articles) || [];
+    var index = articles.findIndex(function (a) { return String(a.id) === String(id); });
+    var retire = index >= 0 ? articles.splice(index, 1)[0] : null;
+    var apresRetrait = apresSucces;
+    if (retire) {
+      if (typeof apresRetrait === "function") apresRetrait();
+      else rafraichirFicheApresRetrait_();
+      try { filtrerArticlesVendeur(); } catch (e) { /* liste des articles pas encore construite */ }
     }
     afficherMessageVendeur("Suppression en cours...", "info");
 
@@ -27780,10 +27804,18 @@
         filtrerArticlesVendeur();
         rendreAlertesStock(dashboard.alertesStock || []);
         rendreComptes(dashboard);
-        if (typeof apresSucces === "function") apresSucces();
+        // Donnees fraiches du serveur (numeros de ligne decales par la suppression).
+        if (!retire && typeof apresRetrait === "function") apresRetrait();
+        else rafraichirFicheApresRetrait_();
         afficherMessageVendeur("Variante supprimée", "success");
       })
       .withFailureHandler(function (error) {
+        if (retire) {
+          var liste = (sellerState.dashboard && sellerState.dashboard.articles) || [];
+          if (!liste.some(function (a) { return String(a.id) === String(id); })) liste.splice(Math.min(index, liste.length), 0, retire);
+          rafraichirFicheApresRetrait_();
+          try { filtrerArticlesVendeur(); } catch (e) { /* idem */ }
+        }
         afficherMessageVendeur("Échec de la suppression : " + getErrorMessage(error), "error");
       })
       .deleteVendorArticle(id);
