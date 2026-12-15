@@ -13121,6 +13121,7 @@
   /* Description propre à une variante (détails de la ligne) */
   .seller-variant-description { grid-column: 1 / -1; }
   .seller-variant-description textarea { width: 100%; box-sizing: border-box; resize: vertical; font-family: inherit; font-size: 14px; overflow-y: hidden; }
+  .seller-variant-seule { margin: 0; font-size: 13px; color: var(--seller-muted); }
   /* Ordre des variantes (14/12/2026) : petits controles plats + reperes de depot */
   .seller-variant-ordre { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--seller-muted, inherit); }
   .seller-variant-ordre > span { font-weight: bold; color: var(--seller-blue); }
@@ -22844,6 +22845,18 @@
     document.addEventListener("click", cacher, true);
   })();
 
+  // Produit sans autre variante (une seule ligne de ce nom) : son « global »
+  // et sa variante unique ne font qu'un (image et description se reglent dans
+  // Reglages du produit ; le serveur ecrit les deux colonnes). Meme regle que
+  // compterLignesProduit_ cote serveur : nom sans tenir compte de la casse.
+  function produitSansVariante_(nom) {
+    var cle = String(nom || "").toLowerCase();
+    if (!cle) return false;
+    return ((sellerState.dashboard && sellerState.dashboard.articles) || []).filter(function (a) {
+      return String(a.nom || "").toLowerCase() === cle;
+    }).length === 1;
+  }
+
   function variantesDuProduitCourant() {
     var fiche = sellerState.ficheProduit;
     if (!fiche) return [];
@@ -24304,8 +24317,16 @@
     if (dernierEnregistrement && dernierEnregistrement.id === variante.id && Date.now() - dernierEnregistrement.t < 2500) ligne.classList.add("is-saved");
     // Variante sans image propre : on montre l'image generale de l'article
     // (celle que voit le client), jamais une case vide.
-    var imageLigne = variante.lien || variante.imageGenerale || "";
-    var imageHeritee = !variante.lien && Boolean(variante.imageGenerale);
+    var seule = produitSansVariante_(variante.nom);
+    var imageLigne = seule ? (variante.imageGenerale || variante.lien || "") : (variante.lien || variante.imageGenerale || "");
+    var imageHeritee = !seule && !variante.lien && Boolean(variante.imageGenerale);
+    var titreImage = seule
+      ? "Article sans variante : cette image est celle de l\'article (cliquer pour la changer)"
+      : (imageHeritee ? "Pas d\'image propre (image générale de l\'article) : cliquer pour lui en donner une" : "Cliquer pour changer l\'image de cette variante");
+    var champDescription = seule
+      ? '<p class="seller-variant-description seller-variant-seule"><i class="fa-solid fa-circle-info"></i> Article sans variante : sa description et son image se règlent dans « Réglages du produit ». Ajoutez une 2e variante pour leur donner chacune les leurs.</p>'
+      : '<label class="seller-variant-description"><span>Description de cette variante (visible par le client)</span>' +
+        '<textarea data-champ="commentaireClient" rows="2" maxlength="500" placeholder="Facultatif : remplace la description du produit quand le client choisit cette variante.">' + escapeHtml(variante.commentaireClient || "") + '</textarea></label>';
     if (variante.statut === "Archive" || variante.statut === "Inactif") ligne.dataset.masque = variante.statut === "Archive" ? "Archivé" : "Masqué";
     ligne.dataset.id = variante.id;
     // Toujours glissable : vers un autre groupe si la liste est regroupee,
@@ -24314,7 +24335,7 @@
 
     ligne.innerHTML = [
       '<div class="seller-variant-row-main">',
-      '<img class="seller-variant-image-edit' + (imageHeritee ? ' is-heritee' : '') + '" src="' + escapeHtml(getDriveThumbnail(imageLigne)) + '" alt="" loading="lazy" title="' + (imageHeritee ? "Pas d\'image propre (image générale de l\'article) : cliquer pour lui en donner une" : "Cliquer pour changer l\'image de cette variante") + '">',
+      '<img class="seller-variant-image-edit' + (imageHeritee ? ' is-heritee' : '') + '" src="' + escapeHtml(getDriveThumbnail(imageLigne)) + '" alt="" loading="lazy" title="' + titreImage + '">',
       '<label><input type="text" data-champ="description" value="' + escapeHtml(variante.description || "") + '" placeholder="Option standard" title="Variante"></label>',
       '<label class="champ-unite champ-euro"><input type="number" min="0" step="0.01" data-champ="prix" value="' + escapeHtml(variante.prix) + '" title="Prix de vente (€)" aria-label="Prix en euros"></label>',
       '<label class="champ-unite champ-quantite"><input type="number" min="0" step="1" data-champ="stock" value="' + escapeHtml(variante.stock) + '" title="Quantité en stock" aria-label="Quantité en stock"></label>',
@@ -24322,8 +24343,7 @@
       '<button type="button" class="seller-variant-delete-button" title="Supprimer définitivement cette variante"><i class="fa-solid fa-trash"></i></button>',
       '</div>',
       '<div class="seller-variant-row-details">',
-      '<label class="seller-variant-description"><span>Description de cette variante (visible par le client)</span>' +
-        '<textarea data-champ="commentaireClient" rows="2" maxlength="500" placeholder="Facultatif : remplace la description du produit quand le client choisit cette variante.">' + escapeHtml(variante.commentaireClient || "") + '</textarea></label>',
+      champDescription,
       construireCasesAxe_("lieux", variante),
       construireCasesAxe_("unites", variante),
       '<div class="seller-variant-details-bas">',
@@ -24348,7 +24368,9 @@
     // (et non plus tout le formulaire d'edition de l'article).
     ligne.querySelector(".seller-variant-image-edit").addEventListener("click", function (event) {
       event.stopPropagation();
-      ouvrirDialogueImage("variante", variante.id);
+      // Sans autre variante, l'image de la ligne EST celle de l'article.
+      if (seule) ouvrirDialogueImage("produit");
+      else ouvrirDialogueImage("variante", variante.id);
     });
 
     brancherCodesVariante_(ligne, variante);
@@ -25591,7 +25613,9 @@
     var titre = portee === "produit"
       ? "Image de l'article : " + fiche.nom
       : "Image de la variante : " + (variante && variante.description ? variante.description : fiche.nom);
-    var avertissement = portee === "produit"
+    var avertissement = portee === "produit" && produitSansVariante_(fiche.nom)
+      ? '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Article sans variante : cette image est aussi celle de sa variante unique.</p>'
+      : portee === "produit"
       ? '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Image générale : affichée par défaut et pour les variantes sans image propre. Les variantes qui ont déjà leur propre image la gardent.</p>'
       : '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Seule cette variante sera modifiée.</p>';
     var apercu = variante ? getDriveThumbnail(variante.lien, 1000) : (document.getElementById("product-detail-image") || {}).src || "";
@@ -27495,7 +27519,8 @@
     document.getElementById("article-etiquette").value = article.etiquette || "";
     document.getElementById("article-etiquette-expiration").value = (article.etiquetteExpiration || "").slice(0, 10);
     document.getElementById("article-commentaire-vendeur").value = article.commentaireVendeur || "";
-    document.getElementById("article-commentaire-client").value = article.commentaireClient || "";
+    // Article sans variante : le champ montre (et modifie) la description du produit.
+    document.getElementById("article-commentaire-client").value = article.commentaireClient || (produitSansVariante_(article.nom) ? article.descriptionGenerale || "" : "");
     document.getElementById("article-lien").value = article.lien || "";
     document.getElementById("article-image-url").value = "";
     // Pas de lien brut affiche ici : la vignette au-dessus montre deja
