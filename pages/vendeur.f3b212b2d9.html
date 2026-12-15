@@ -13133,6 +13133,12 @@
   #product-detail-variants .seller-variant-editor-row[data-id] :is(button, img) { cursor: pointer; }
   .seller-variant-editor-row.is-depot-avant { box-shadow: 0 -3px 0 0 var(--seller-blue); }
   .seller-variant-editor-row.is-depot-apres { box-shadow: 0 3px 0 0 var(--seller-blue); }
+  /* Suppression de variantes en lot (15/12/2026) */
+  .seller-variantes-lot { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 8px 4px; font-size: 13px; }
+  .seller-lot-dialog { width: min(640px, 94vw); max-height: 90vh; display: flex; flex-direction: column; }
+  .seller-lot-raccourcis { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
+  .seller-lot-liste { flex: 1; overflow: auto; border: 1px solid var(--seller-soft); border-radius: var(--radius-field); padding: 6px 8px; }
+  .seller-lot-ligne { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; font-size: 13.5px; }
   /* Studio photo (15/12/2026) */
   .seller-studio-case { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13.5px; }
   .seller-studio-dialog { width: min(1100px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
@@ -24890,6 +24896,14 @@
     ligneAjout.innerHTML = '<i class="fa-solid fa-plus"></i><span>Ajouter une variante à ce produit</span>';
     ligneAjout.addEventListener("click", ajouterVarianteDepuisFiche);
     conteneur.appendChild(ligneAjout);
+    if (variantes.length >= 3) {
+      var lienLot = document.createElement("button");
+      lienLot.type = "button";
+      lienLot.className = "seller-lien-bouton seller-variantes-lot";
+      lienLot.innerHTML = '<i class="fa-solid fa-trash-can"></i> Supprimer plusieurs variantes…';
+      lienLot.addEventListener("click", ouvrirSuppressionVariantesEnLot_);
+      conteneur.appendChild(lienLot);
+    }
 
     if (filtre && !visibles.length) {
       conteneur.insertAdjacentHTML("beforeend",
@@ -28288,6 +28302,59 @@
   // ne fait que decider quoi re-afficher UNE FOIS la suppression confirmee
   // (ex: la fiche produit a besoin de savoir s'il restait des variantes), il
   // reste donc dans le callback de succes.
+  // Suppression DEFINITIVE de plusieurs variantes du produit ouvert : liste a
+  // cocher, raccourci « hors format Groupe … / … » (bandes de groupe/unite),
+  // confirmation avec le nombre, puis un seul appel serveur.
+  function ouvrirSuppressionVariantesEnLot_() {
+    var variantes = variantesDuProduitCourant();
+    if (!variantes.length) return;
+    var fond = document.createElement("div");
+    fond.className = "seller-move-dialog-overlay";
+    fond.innerHTML = '<div class="seller-move-dialog seller-lot-dialog" role="dialog" aria-modal="true">' +
+      '<h3><i class="fa-solid fa-trash-can"></i> Supprimer plusieurs variantes</h3>' +
+      '<p class="seller-move-dialog-hint">Cochez les variantes à supprimer <strong>définitivement</strong> (lignes retirées du classeur, sans retour possible). Pour seulement les retirer de la boutique, passez plutôt leur statut à « Archive ».</p>' +
+      '<div class="seller-lot-raccourcis"><button type="button" class="seller-secondary-button" data-l="format">Cocher celles hors format « Groupe … / … »</button>' +
+      '<button type="button" class="seller-secondary-button" data-l="aucune">Tout décocher</button></div>' +
+      '<div class="seller-lot-liste">' + variantes.map(function (v) {
+        return '<label class="seller-lot-ligne"><input type="checkbox" value="' + escapeHtml(v.id) + '"> <span>' + escapeHtml(v.description || "(sans libellé)") + '</span>' +
+          (v.statut && v.statut !== "Actif" ? ' <small>(' + escapeHtml(v.statut) + ')</small>' : '') + '</label>';
+      }).join("") + '</div>' +
+      '<div class="seller-move-dialog-actions"><button type="button" class="seller-secondary-button" data-l="annuler">Annuler</button>' +
+      '<button type="button" class="seller-confirm-button seller-danger-button" data-l="supprimer" disabled><i class="fa-solid fa-trash"></i> Supprimer (0)</button></div></div>';
+    document.body.appendChild(fond);
+    var cases = Array.prototype.slice.call(fond.querySelectorAll('.seller-lot-liste input'));
+    var bouton = fond.querySelector('[data-l="supprimer"]');
+    function maj() {
+      var n = cases.filter(function (c) { return c.checked; }).length;
+      bouton.innerHTML = '<i class="fa-solid fa-trash"></i> Supprimer définitivement (' + n + ')';
+      bouton.disabled = !n;
+    }
+    cases.forEach(function (c) { c.addEventListener("change", maj); });
+    fond.querySelector('[data-l="format"]').addEventListener("click", function () {
+      cases.forEach(function (c) { c.checked = !/^\s*Groupe\s.+\s\/\s.+/i.test(c.parentNode.querySelector("span").textContent); });
+      maj();
+    });
+    fond.querySelector('[data-l="aucune"]').addEventListener("click", function () { cases.forEach(function (c) { c.checked = false; }); maj(); });
+    fond.querySelector('[data-l="annuler"]').addEventListener("click", function () { fond.remove(); });
+    bouton.addEventListener("click", function () {
+      var ids = cases.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+      if (!ids.length || !confirm("Supprimer définitivement " + ids.length + " variante(s) ? Cette action ne peut pas être annulée.")) return;
+      bouton.disabled = true;
+      afficherMessageVendeur("Suppression de " + ids.length + " variante(s)…", "chargement");
+      google.script.run
+        .withSuccessHandler(function (dashboard) {
+          fond.remove();
+          sellerState.dashboard = dashboard;
+          rendreTableauDeBord(dashboard);
+          filtrerArticlesVendeur();
+          rafraichirFicheApresRetrait_();
+          afficherMessageVendeur(ids.length + " variante(s) supprimée(s).", "success");
+        })
+        .withFailureHandler(function (err) { bouton.disabled = false; afficherMessageVendeur("Suppression impossible : " + getErrorMessage(err), "error"); })
+        .supprimerVariantesEnLot(ids);
+    });
+  }
+
   // Fiche produit ouverte et visible : la redessiner apres un retrait (ou une
   // remise en place) de variante ; plus aucune variante = retour a la liste.
   function rafraichirFicheApresRetrait_() {
