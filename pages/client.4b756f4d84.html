@@ -9237,7 +9237,10 @@
       // en priorite : avant le 14/12/2026 la carte prenait toujours l'image de
       // la 1re variante en stock, et l'image generale n'apparaissait jamais
       // pour un produit dont les variantes ont chacune leur photo.
-      var lienImageCarte = article.ImageGenerale || getOptionImage(firstOption) || article.LienImage || "";
+      // Exception : groupe ET unite connus (profil d'une unite) -> l'image de
+      // SA variante (ex. la bande de son unite), voir varianteDeLaSelection_.
+      var varianteSelection = varianteDeLaSelection_(article, options);
+      var lienImageCarte = (varianteSelection && getOptionImage(varianteSelection)) || article.ImageGenerale || getOptionImage(firstOption) || article.LienImage || "";
 
       card.innerHTML = [
         '<div class="product-card-image">',
@@ -10857,6 +10860,28 @@
   // toutes les variantes. L'ordre est toujours celui choisi par le vendeur (OrdreVariante) ; parDefaut = première
   // variante en stock de la liste, sinon la première.
   // groupes / idsCorrespondent restent dans la réponse (toujours null) pour les appelants existants.
+  // Variante PROPRE a la selection groupe + unite (15/12/2026) : seulement
+  // quand le groupe ET l'unite sont connus (profil d'une unite) ; un chef de
+  // groupe (groupe seul) ou une unite seule ne designe pas une variante
+  // precise -> null. Parmi les variantes qui conviennent, celle qui a sa
+  // PROPRE photo passe avant celles qui partagent une image generique.
+  function varianteDeLaSelection_(article, options, filters) {
+    filters = filters || getCurrentShopFilters();
+    if (!filters.lieux.length || !filters.unites.length) return null;
+    var candidates = (options || getOptions(article)).filter(function (o) {
+      var L = splitStructuredValues(o.Lieux), U = splitStructuredValues(o.Unites);
+      return L.length && U.length && filters.lieux.some(function (x) { return L.indexOf(x) !== -1; }) &&
+        filters.unites.some(function (x) { return U.indexOf(x) !== -1; });
+    });
+    if (!candidates.length) return null;
+    var usages = {};
+    getOptions(article).forEach(function (o) { var im = getOptionImage(o); if (im) usages[im] = (usages[im] || 0) + 1; });
+    var enStock = function (o) { return stockAchetable_(o) > 0; };
+    var propre = function (o) { var im = getOptionImage(o); return im && usages[im] === 1; };
+    return candidates.find(function (o) { return propre(o) && enStock(o); }) || candidates.find(propre) ||
+      candidates.find(enStock) || candidates[0];
+  }
+
   function getOptionsFichePourArticle(article, filtresOverride) {
     var options = getOptions(article);
     var filters = filtresOverride || getCurrentShopFilters();
@@ -10866,7 +10891,8 @@
       var correspondent = options.filter(function (option) { return optionMatchesCurrentFilters(article, option, filters); });
       if (correspondent.length) options = correspondent;
     }
-    return { options: options, groupes: null, idsCorrespondent: null, parDefaut: options.find(enStockD) || options[0] || null };
+    var parDefaut = (filtresActifs && varianteDeLaSelection_(article, options, filters)) || options.find(enStockD) || options[0] || null;
+    return { options: options, groupes: null, idsCorrespondent: null, parDefaut: parDefaut };
   }
 
   function majAvisSelectionFiche_() {
