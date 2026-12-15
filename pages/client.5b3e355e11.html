@@ -9324,7 +9324,13 @@
     var hote = document.getElementById("product-rendu");
     if (!hote) return;
     var toutes = ((window.BOUTIQUE_BOOTSTRAP || {}).imagesRendu) || {};
-    var liste = toutes[String(article.Nom || "").trim().toLowerCase()] || [];
+    // Les photos sont rangees sous le nom du produit TEL QU'IL EST dans la
+    // feuille (ex. « Bande de FEDERATION »), alors que le catalogue affiche le
+    // nom corrige (« Bande de Fédération », libelleCatalogueCorrige_) : on
+    // compare donc sans accents, casse ni ponctuation (15/12/2026).
+    var cleNom = function (t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); };
+    var cherche = cleNom(article.Nom), liste = [];
+    Object.keys(toutes).some(function (k) { if (cleNom(k) === cherche) { liste = toutes[k] || []; return true; } return false; });
     hote.hidden = !liste.length;
     hote.innerHTML = liste.length ? '<p class="product-rendu-titre">Rendu porté</p><div class="product-rendu-grille">' + liste.map(function (im) {
       var src = "https://drive.google.com/thumbnail?id=" + encodeURIComponent(im.id) + "&sz=w1000";
