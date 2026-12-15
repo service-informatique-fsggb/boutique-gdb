@@ -13133,6 +13133,17 @@
   #product-detail-variants .seller-variant-editor-row[data-id] :is(button, img) { cursor: pointer; }
   .seller-variant-editor-row.is-depot-avant { box-shadow: 0 -3px 0 0 var(--seller-blue); }
   .seller-variant-editor-row.is-depot-apres { box-shadow: 0 3px 0 0 var(--seller-blue); }
+  /* Studio photo (15/12/2026) */
+  .seller-studio-case { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 13.5px; }
+  .seller-studio-dialog { width: min(1100px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+  .seller-studio-grille { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; padding: 4px 2px; }
+  .seller-studio-carte { border: 1px solid var(--seller-soft); border-radius: var(--radius-field); padding: 8px; background: var(--seller-white); }
+  .seller-studio-paire { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .seller-studio-paire img, .seller-studio-vide { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--seller-soft); border-radius: 6px; }
+  .seller-studio-paire img + img { background: var(--seller-white); outline: 1px solid var(--seller-soft); }
+  .seller-studio-nom { margin: 6px 0 2px; font-size: 12.5px; font-weight: bold; color: var(--seller-blue); }
+  .seller-studio-note { margin: 2px 0; font-size: 12px; color: #a05a00; }
+  .seller-studio-choix { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
   .seller-product-card.is-depot-avant { box-shadow: -4px 0 0 0 var(--seller-blue); }
   .seller-product-card.is-depot-apres { box-shadow: 4px 0 0 0 var(--seller-blue); }
   .seller-product-card.is-deplacee { outline: 2px solid var(--seller-blue); outline-offset: 2px; }
@@ -14146,6 +14157,11 @@
               <button type="button" class="seller-lien-bouton" onclick="rangerImagesDriveUI_(false)">Ranger les images de ce produit</button> ·
               <button type="button" class="seller-lien-bouton" onclick="rangerImagesDriveUI_(true)">Ranger toutes les images de la boutique</button></span>
           </label>
+          <div class="seller-field-wide">
+            <span class="seller-field-hint"><strong>Photos à la même norme</strong> (fond blanc, carré, objet centré) : avant/après, rien n'est remplacé sans votre accord.
+              <button type="button" class="seller-lien-bouton" onclick="ouvrirStudioPhotos_(false)">Uniformiser les photos de ce produit</button> ·
+              <button type="button" class="seller-lien-bouton" onclick="ouvrirStudioPhotos_(true)">Uniformiser toutes les photos de la boutique</button></span>
+          </div>
           <div class="seller-field-wide seller-etiquette-ajout" id="produit-commun-etiquette-ajout">
             <button type="button" class="seller-secondary-button" onclick="afficherEtiquetteProduit_(true)"><i class="fa-solid fa-plus"></i> Ajouter une étiquette</button>
             <span class="seller-field-hint">Badge « Nouveauté », « Promo »… sur la fiche du client.</span>
@@ -17092,6 +17108,175 @@
       window.setInterval(surveiller, 1000);
     }
     window.ChatGDB = { init: init, ouvrir: function () { if (CFG && !E.ouvert) ouvrir(); }, fermer: fermer };
+  })();
+</script>
+
+  <script>
+  // STUDIO PHOTO (15/12/2026) : met toutes les photos d'articles a la meme
+  // norme, dans le navigateur, avant l'envoi au Drive :
+  //   carre blanc de STUDIO_COTE px, objet centre, recadre au plus pres,
+  //   occupant ~84 % de la place (92 % de la largeur pour un objet tres
+  //   allonge comme une bande), fond uni clair (blanc, gris, beige) remplace
+  //   par du blanc avec un contour adouci.
+  // Deux passages : beaucoup de photos sont une photo a fond gris elle-meme
+  // collee sur du blanc ; le 2e passage retire aussi ce gris.
+  // Fond sombre ou non uni (scene, decor, photo pleine page comme une
+  // couverture de livre) : la photo est gardee entiere, posee sur le carre.
+  // Sert a l'envoi d'une image d'article/variante (preparerImagePourEnvoi_
+  // avec { studio: true }) et a l'outil « Uniformiser les photos ».
+  // Jamais pour les photos de rendu porte ni les factures.
+  (function () {
+    var STUDIO_COTE = 1000;
+    var STUDIO_TRAVAIL = 1400;   // cote maxi de l'image pendant le calcul
+    var TOLERANCE_BASE = 34;     // ecart de couleur encore considere comme du fond
+    var TOLERANCE_GRIS = 50;     // fond clair et neutre (gris de studio, souvent en degrade)
+    var BORD_UNIFORME = 0.72;    // part du pourtour qui doit ressembler au fond
+
+    function canevas(l, h) {
+      var c = document.createElement("canvas");
+      c.width = l; c.height = h;
+      return c;
+    }
+
+    // Reduction par moities : une reduction d'un seul coup donne une image floue et crenelee.
+    function redimensionner(source, l0, h0, l, h) {
+      var src = source, cl = l0, ch = h0;
+      while (cl / 2 >= l && ch / 2 >= h) {
+        var t = canevas(Math.round(cl / 2), Math.round(ch / 2));
+        var x = t.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+        x.drawImage(src, 0, 0, t.width, t.height);
+        src = t; cl = t.width; ch = t.height;
+      }
+      var c = canevas(l, h);
+      var ctx = c.getContext("2d"); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, 0, 0, l, h);
+      return c;
+    }
+
+    function mediane(valeurs) {
+      valeurs.sort(function (a, b) { return a - b; });
+      return valeurs[Math.floor(valeurs.length / 2)] || 0;
+    }
+
+    // Un passage sur un canevas : si son pourtour est un fond clair et uni,
+    // ce fond devient blanc (dans le canevas meme) et le cadre de l'objet est
+    // renvoye. Sinon : { fondUni: false } et le canevas n'est pas modifie.
+    function nettoyer(base) {
+      var w = base.width, h = base.height, bctx = base.getContext("2d");
+      var img = bctx.getImageData(0, 0, w, h), p = img.data, n = w * h;
+      var marge = Math.max(2, Math.round(Math.min(w, h) * 0.02));
+      var rs = [], gs = [], bs = [], bord = [];
+      function echantillon(i) { bord.push(i); rs.push(p[i * 4]); gs.push(p[i * 4 + 1]); bs.push(p[i * 4 + 2]); }
+      for (var x = 0; x < w; x += 2) for (var m = 0; m < marge; m++) { echantillon(m * w + x); echantillon((h - 1 - m) * w + x); }
+      for (var y = 0; y < h; y += 2) for (var m2 = 0; m2 < marge; m2++) { echantillon(y * w + m2); echantillon(y * w + (w - 1 - m2)); }
+      var fr = mediane(rs.slice()), fg = mediane(gs.slice()), fb = mediane(bs.slice());
+      var lumFond = 0.299 * fr + 0.587 * fg + 0.114 * fb;
+      var satFond = Math.max(fr, fg, fb) - Math.min(fr, fg, fb);
+      var tol = lumFond > 170 && satFond < 30 ? TOLERANCE_GRIS : TOLERANCE_BASE;
+      function ecart(i) {
+        var dr = p[i * 4] - fr, dg = p[i * 4 + 1] - fg, db = p[i * 4 + 2] - fb;
+        return Math.sqrt(dr * dr + dg * dg + db * db);
+      }
+      var procheFond = 0;
+      bord.forEach(function (i) { if (ecart(i) <= tol) procheFond++; });
+      // Un fond SOMBRE (chemise, table, decor) n'est presque jamais un fond de
+      // studio : on ne decoupe pas la scene.
+      if (procheFond / bord.length < BORD_UNIFORME || lumFond < 150) return { fondUni: false };
+
+      // Remplissage depuis les bords : les zones claires DANS l'objet
+      // (reflets, blanc d'un drapeau) ne sont jamais touchees.
+      var fond = new Uint8Array(n), pile = new Int32Array(n), haut = 0;
+      function semer(i) { if (!fond[i] && ecart(i) <= tol) { fond[i] = 1; pile[haut++] = i; } }
+      for (var yy = 0; yy < h; yy++) { semer(yy * w); semer(yy * w + w - 1); }
+      for (var xx = 0; xx < w; xx++) { semer(xx); semer((h - 1) * w + xx); }
+      while (haut > 0) {
+        var i = pile[--haut], px = i % w;
+        if (px > 0) semer(i - 1);
+        if (px < w - 1) semer(i + 1);
+        if (i >= w) semer(i - w);
+        if (i < n - w) semer(i + w);
+      }
+
+      // Cadre de l'objet (les poussieres isolees ne comptent pas).
+      var parLigne = new Int32Array(h), parColonne = new Int32Array(w);
+      for (var j = 0; j < n; j++) if (!fond[j]) { parLigne[(j / w) | 0]++; parColonne[j % w]++; }
+      var seuilL = Math.max(2, Math.round(w * 0.004)), seuilC = Math.max(2, Math.round(h * 0.004));
+      var x0 = -1, y0 = -1, x1 = w - 1, y1 = h - 1;
+      for (var a = 0; a < h; a++) if (parLigne[a] >= seuilL) { if (y0 < 0) y0 = a; y1 = a; }
+      for (var b = 0; b < w; b++) if (parColonne[b] >= seuilC) { if (x0 < 0) x0 = b; x1 = b; }
+      if (x0 < 0 || y0 < 0 || (x1 - x0) < w * 0.05 || (y1 - y0) < h * 0.02) return { fondUni: false };
+
+      // Fond -> blanc, bord adouci (on retire la teinte du fond melangee aux
+      // pixels du contour : pas de halo gris).
+      for (var q = 0; q < n; q++) {
+        if (!fond[q]) continue;
+        var al = Math.max(0, Math.min(1, (ecart(q) - 10) / (tol - 10)));
+        var o = q * 4;
+        for (var c = 0; c < 3; c++) {
+          var f = c === 0 ? fr : c === 1 ? fg : fb;
+          var pur = al > 0.02 ? (p[o + c] - (1 - al) * f) / al : 255;
+          p[o + c] = Math.max(0, Math.min(255, Math.round(al * pur + (1 - al) * 255)));
+        }
+      }
+      bctx.putImageData(img, 0, 0);
+      return { fondUni: true, x0: x0, y0: y0, x1: x1, y1: y1, fond: "rgb(" + fr + "," + fg + "," + fb + ")" };
+    }
+
+    function decouper(source, x0, y0, x1, y1) {
+      var c = canevas(x1 - x0 + 1, y1 - y0 + 1);
+      c.getContext("2d").drawImage(source, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+      return c;
+    }
+
+    // source : <img> chargee ou <canvas>. Renvoie { canvas, info }.
+    window.studioPhoto = function (source, options) {
+      options = options || {};
+      var cote = options.cote || STUDIO_COTE;
+      var L0 = source.naturalWidth || source.width, H0 = source.naturalHeight || source.height;
+      if (!L0 || !H0) throw new Error("Image illisible.");
+      var k = Math.min(1, STUDIO_TRAVAIL / Math.max(L0, H0));
+      var w = Math.max(1, Math.round(L0 * k)), h = Math.max(1, Math.round(H0 * k));
+      // Fond blanc sous une image transparente (PNG detoure).
+      var base = canevas(w, h), bctx = base.getContext("2d");
+      bctx.fillStyle = "#ffffff"; bctx.fillRect(0, 0, w, h);
+      bctx.drawImage(redimensionner(source, L0, H0, w, h), 0, 0);
+
+      var objet = base, fonds = [];
+      for (var passage = 0; passage < 2; passage++) {
+        var r = nettoyer(objet);
+        if (!r.fondUni) break;
+        fonds.push(r.fond);
+        var recadre = decouper(objet, r.x0, r.y0, r.x1, r.y1);
+        // Plus rien a retirer (l'objet occupait deja tout) : on s'arrete.
+        var inchange = recadre.width === objet.width && recadre.height === objet.height;
+        objet = recadre;
+        if (inchange) break;
+      }
+
+      // Pose sur le carre blanc.
+      var ow = objet.width, oh = objet.height;
+      var allonge = ow / oh >= 2.5 || oh / ow >= 2.5;
+      var place = (allonge ? 0.92 : 0.84) * cote;
+      var echelle = Math.min(place / ow, place / oh);
+      var dl = Math.max(1, Math.round(ow * echelle)), dh = Math.max(1, Math.round(oh * echelle));
+      var pose = redimensionner(objet, ow, oh, dl, dh);
+      var sortie = canevas(cote, cote), sctx = sortie.getContext("2d");
+      sctx.fillStyle = "#ffffff"; sctx.fillRect(0, 0, cote, cote);
+      sctx.drawImage(pose, Math.round((cote - dl) / 2), Math.round((cote - dh) / 2));
+      // Agrandissement par rapport aux pixels d'origine : au-dela de x2 la
+      // photo sera floue, elle est signalee « a reprendre ».
+      return {
+        canvas: sortie,
+        info: {
+          fondUni: fonds.length > 0,
+          passages: fonds.length,
+          fond: fonds.join(" puis "),
+          basseResolution: echelle / k > 2,
+          tailleOrigine: L0 + " × " + H0,
+          allonge: allonge
+        }
+      };
+    };
   })();
 </script>
 
@@ -25301,6 +25486,131 @@
   }
   window.rangerImagesDriveUI_ = rangerImagesDriveUI_;
 
+  // ---- Outil « Uniformiser les photos » (studio photo, 15/12/2026) ----
+  // Chaque image d'article (Lien d'une variante, image generale) est lue sur
+  // le Drive, mise a la norme DANS CE NAVIGATEUR (window.studioPhoto), puis
+  // montree avant/apres. Rien n'est remplace tant que le vendeur n'a pas
+  // clique « Appliquer » ; il peut decocher les photos a garder telles quelles.
+  function ouvrirStudioPhotos_(toutes) {
+    var fiche = sellerState.ficheProduit;
+    if (!toutes && !fiche) return;
+    if (typeof window.studioPhoto !== "function") { afficherMessageVendeur("Studio photo indisponible dans ce navigateur.", "error"); return; }
+    var images = {}, ordre = [];
+    ((sellerState.dashboard && sellerState.dashboard.articles) || []).forEach(function (a) {
+      if (a.statut === "Archive") return;
+      if (!toutes && (a.nom !== fiche.nom || (fiche.categorie && a.categorie !== fiche.categorie))) return;
+      [[a.lien, a.description || a.nom], [a.imageGenerale, "image générale"]].forEach(function (paire) {
+        var id = extractDriveId(paire[0]);
+        if (!id) return;
+        if (!images[id]) { images[id] = { id: id, produit: a.nom, libelles: [] }; ordre.push(id); }
+        if (images[id].libelles.indexOf(paire[1]) === -1) images[id].libelles.push(paire[1]);
+      });
+    });
+    if (!ordre.length) { afficherMessageVendeur("Aucune photo à traiter."); return; }
+
+    var fond = document.createElement("div");
+    fond.className = "seller-move-dialog-overlay";
+    fond.innerHTML = '<div class="seller-move-dialog seller-studio-dialog" role="dialog" aria-modal="true">' +
+      '<h3><i class="fa-solid fa-wand-magic-sparkles"></i> Uniformiser les photos</h3>' +
+      '<p class="seller-move-dialog-hint">' + ordre.length + ' photo(s). À gauche la photo actuelle, à droite la version uniformisée (fond blanc, carré, objet centré). Décochez celles à garder telles quelles : rien n\'est remplacé avant « Appliquer ». Les anciennes photos vont dans la corbeille du Drive (récupérables 30 jours).</p>' +
+      '<div class="seller-studio-grille"></div>' +
+      '<p class="seller-field-hint" data-s="statut">Préparation…</p>' +
+      '<div class="seller-move-dialog-actions"><button type="button" class="seller-secondary-button" data-s="fermer">Fermer</button>' +
+      '<button type="button" class="seller-confirm-button" data-s="appliquer" disabled><i class="fa-solid fa-check"></i> Appliquer</button></div></div>';
+    document.body.appendChild(fond);
+    var grille = fond.querySelector(".seller-studio-grille");
+    var statut = fond.querySelector('[data-s="statut"]');
+    var boutonAppliquer = fond.querySelector('[data-s="appliquer"]');
+    var resultats = {}, arrete = false, enCours = false;
+
+    function majBouton() {
+      var n = grille.querySelectorAll('input[data-id]:checked').length;
+      boutonAppliquer.innerHTML = '<i class="fa-solid fa-check"></i> Appliquer (' + n + ')';
+      boutonAppliquer.disabled = !n || enCours;
+    }
+    fond.querySelector('[data-s="fermer"]').addEventListener("click", function () {
+      if (enCours && !confirm("Le remplacement est en cours. Fermer quand même ? (les photos déjà traitées restent remplacées)")) return;
+      arrete = true; fond.remove();
+    });
+
+    var traitees = 0;
+    function suivante(index) {
+      if (arrete) return;
+      if (index >= ordre.length) { statut.textContent = traitees + " photo(s) prête(s). Vérifiez puis cliquez « Appliquer »."; majBouton(); return; }
+      var info = images[ordre[index]];
+      statut.textContent = "Préparation " + (index + 1) + " / " + ordre.length + "…";
+      var carte = document.createElement("div");
+      carte.className = "seller-studio-carte";
+      carte.innerHTML = '<div class="seller-studio-paire"><div class="seller-studio-vide"></div><div class="seller-studio-vide"></div></div>' +
+        '<p class="seller-studio-nom">' + escapeHtml(info.produit) + ' — ' + escapeHtml(info.libelles.slice(0, 2).join(", ") + (info.libelles.length > 2 ? " (+" + (info.libelles.length - 2) + ")" : "")) + '</p>';
+      grille.appendChild(carte);
+      google.script.run
+        .withSuccessHandler(function (r) {
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var s = window.studioPhoto(img);
+              var data = s.canvas.toDataURL("image/jpeg", 0.92);
+              resultats[info.id] = data;
+              traitees++;
+              var notes = [];
+              if (!s.info.fondUni) notes.push("fond non uni : photo posée telle quelle");
+              if (s.info.basseResolution) notes.push("petite photo : à reprendre si possible");
+              carte.querySelector(".seller-studio-paire").innerHTML = '<img alt="Avant" src="' + img.src + '"><img alt="Après" src="' + data + '">';
+              carte.insertAdjacentHTML("beforeend", (notes.length ? '<p class="seller-studio-note">' + escapeHtml(notes.join(" · ")) + '</p>' : '') +
+                '<label class="seller-studio-choix"><input type="checkbox" data-id="' + escapeHtml(info.id) + '" checked> Remplacer par la version uniformisée</label>');
+              carte.querySelector("input[data-id]").addEventListener("change", majBouton);
+            } catch (e) {
+              carte.insertAdjacentHTML("beforeend", '<p class="seller-studio-note">Traitement impossible : ' + escapeHtml(e.message) + '</p>');
+            }
+            majBouton();
+            suivante(index + 1);
+          };
+          img.onerror = function () { carte.insertAdjacentHTML("beforeend", '<p class="seller-studio-note">Image illisible.</p>'); suivante(index + 1); };
+          img.src = "data:" + (r.mimeType || "image/jpeg") + ";base64," + r.data;
+        })
+        .withFailureHandler(function (err) {
+          carte.insertAdjacentHTML("beforeend", '<p class="seller-studio-note">' + escapeHtml(getErrorMessage(err)) + '</p>');
+          suivante(index + 1);
+        })
+        .lireImageStudio(info.id);
+    }
+    suivante(0);
+
+    boutonAppliquer.addEventListener("click", function () {
+      var choisies = Array.prototype.slice.call(grille.querySelectorAll('input[data-id]:checked')).map(function (c) { return c.getAttribute("data-id"); });
+      if (!choisies.length) return;
+      enCours = true; majBouton();
+      var faites = 0, erreurs = 0;
+      (function remplacer(i) {
+        if (arrete && i < choisies.length) return;
+        if (i >= choisies.length) {
+          enCours = false;
+          statut.textContent = faites + " photo(s) remplacée(s)" + (erreurs ? ", " + erreurs + " en erreur" : "") + ".";
+          afficherMessageVendeur(statut.textContent, erreurs ? "error" : "success");
+          chargerEspaceVendeur(true);
+          return;
+        }
+        var id = choisies[i];
+        statut.textContent = "Remplacement " + (i + 1) + " / " + choisies.length + "…";
+        var caseChoix = grille.querySelector('input[data-id="' + id + '"]');
+        google.script.run
+          .withSuccessHandler(function () {
+            faites++;
+            if (caseChoix) { caseChoix.checked = false; caseChoix.disabled = true; caseChoix.parentNode.lastChild.textContent = " Remplacée ✓"; }
+            remplacer(i + 1);
+          })
+          .withFailureHandler(function (err) {
+            erreurs++;
+            if (caseChoix) caseChoix.parentNode.insertAdjacentHTML("afterend", '<p class="seller-studio-note">' + escapeHtml(getErrorMessage(err)) + '</p>');
+            remplacer(i + 1);
+          })
+          .remplacerImageStudio(id, resultats[id]);
+      })(0);
+    });
+  }
+  window.ouvrirStudioPhotos_ = ouvrirStudioPhotos_;
+
   // Nouvelle variante = nouvelle ligne pour le MEME produit : on pre-remplit
   // nom et rayon(s), le vendeur n'a plus qu'a saisir ce qui differe.
   // L'IMAGE n'est PLUS pre-remplie (corrige le 10/12/2026, suite au signalement
@@ -25637,6 +25947,7 @@
       '<span class="seller-texte-telephone">Choisir une image du téléphone</span>',
       '<input id="dialogue-image-fichier" type="file" accept="image/*" hidden>',
       '</label>',
+      '<label class="seller-studio-case"><input type="checkbox" id="dialogue-image-studio"' + (studioPhotoActif_() ? ' checked' : '') + '> Uniformiser la photo (fond blanc, carré, objet centré)</label>',
       '<p id="dialogue-image-statut" class="seller-field-hint"></p>',
       '<div class="seller-move-dialog-actions">',
       '<button type="button" class="seller-secondary-button" data-action="annuler">Annuler</button>',
@@ -25654,8 +25965,11 @@
 
     // fichierChoisi = image deja preparee (reduite si c'est une grosse photo)
     // : { name, mimeType, data }.
+    var dernierFichier = null;
+    var caseStudio = overlay.querySelector("#dialogue-image-studio");
     function prendreFichier(file) {
       if (!file) return;
+      dernierFichier = file;
       boutonValider.disabled = true;
       statut.textContent = "Préparation de l'image…";
       preparerImagePourEnvoi_(file, function (erreur, image) {
@@ -25666,9 +25980,15 @@
         fichierChoisi = image;
         apercuImg.src = image.data;
         boutonValider.disabled = false;
-        statut.textContent = "Nouvelle image prête : touchez « Enregistrer l'image ».";
-      });
+        var note = image.studio && image.studio.basseResolution ? " Photo de petite taille : elle risque d'être floue, une photo plus grande serait préférable." : "";
+        statut.textContent = "Nouvelle image prête : touchez « Enregistrer l'image »." + note;
+      }, { studio: caseStudio ? caseStudio.checked : studioPhotoActif_() });
     }
+    // Cocher/decocher : la meme photo est preparee a nouveau, pour comparer.
+    if (caseStudio) caseStudio.addEventListener("change", function () {
+      memoriserStudioPhoto_(caseStudio.checked);
+      if (dernierFichier) prendreFichier(dernierFichier);
+    });
 
     champFichier.addEventListener("change", function () { prendreFichier(champFichier.files[0]); });
     var champPhoto = overlay.querySelector("#dialogue-image-photo");
@@ -28064,10 +28384,23 @@
     lecteur.readAsDataURL(fichier);
   }
 
+  // Studio photo a l'envoi (SCRIPT_StudioPhoto.html) : preference memorisee
+  // sur l'appareil, active par defaut.
+  function studioPhotoActif_() {
+    try { return localStorage.getItem("boutique_studio_photo_v1") !== "non"; } catch (e) { return true; }
+  }
+  function memoriserStudioPhoto_(actif) {
+    try { localStorage.setItem("boutique_studio_photo_v1", actif ? "oui" : "non"); } catch (e) { /* memoire seule */ }
+  }
+
   // surFin(erreur, { name, mimeType, data }) — data est une data-URL prete
   // pour saveVendorImageFromUpload / enregistrerImageVariante, et sert aussi
   // d'apercu immediat.
-  function preparerImagePourEnvoi_(fichier, surFin) {
+  // options.studio : photo d'ARTICLE mise a la norme (carre blanc, objet
+  // centre, fond uni retire) par window.studioPhoto. Jamais pour les photos de
+  // rendu porte ni les factures.
+  function preparerImagePourEnvoi_(fichier, surFin, options) {
+    options = options || {};
     // Type parfois VIDE pour une photo prise a l'appareil (certains Android) : on se fie alors a l'extension.
     var typeImage = String((fichier && fichier.type) || "").indexOf("image/") === 0 || (fichier && !fichier.type && /\.(jpe?g|png|heic|heif|webp)$/i.test(fichier.name || ""));
     if (!fichier || !typeImage) {
@@ -28080,14 +28413,26 @@
         surFin(erreur, erreur ? null : { name: fichier.name || nomBase, mimeType: fichier.type, data: data });
       });
     };
+    var studio = options.studio && typeof window.studioPhoto === "function" && !/gif|svg/.test(fichier.type);
     // Petites images, GIF (animation) et SVG (vectoriel) : telles quelles.
-    if (fichier.size <= PHOTO_POIDS_SANS_REDUCTION_ || /gif|svg/.test(fichier.type)) {
+    if (!studio && (fichier.size <= PHOTO_POIDS_SANS_REDUCTION_ || /gif|svg/.test(fichier.type))) {
       garderOriginal();
       return;
     }
     var url = URL.createObjectURL(fichier);
     var image = new Image();
     image.onload = function () {
+      if (studio) {
+        try {
+          var resultat = window.studioPhoto(image);
+          URL.revokeObjectURL(url);
+          var dataStudio = resultat.canvas.toDataURL("image/jpeg", 0.92);
+          if (dataStudio && dataStudio.length > 100) {
+            surFin(null, { name: nomBase + ".jpg", mimeType: "image/jpeg", data: dataStudio, studio: resultat.info });
+            return;
+          }
+        } catch (e) { /* studio impossible : envoi normal ci-dessous */ }
+      }
       var largeur = image.naturalWidth;
       var hauteur = image.naturalHeight;
       var echelle = Math.min(1, PHOTO_COTE_MAX_ / Math.max(largeur, hauteur));
@@ -28136,6 +28481,7 @@
         afficherMessageVendeur(erreur.message, "error");
         return;
       }
+      if (image.studio && image.studio.basseResolution) afficherMessageVendeur("Photo de petite taille : elle risque d'être floue, une photo plus grande serait préférable.", "info");
       afficherPreviewImage(image.data);
       if (status) status.textContent = "Envoi de l'image dans Drive…";
       google.script.run
@@ -28145,7 +28491,7 @@
           afficherMessageVendeur("Échec de l'envoi de l'image : " + getErrorMessage(error), "error");
         })
         .saveVendorImageFromUpload(image);
-    });
+    }, { studio: studioPhotoActif_() });
   }
 
   function prendrePhotoArticle(champ) {
