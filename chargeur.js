@@ -146,7 +146,21 @@
       // ou dans la page (comportement par defaut en mode "fenetre", utilise
       // ici puisqu'un cadre srcdoc n'a pas de protocole http(s) propre) —
       // seul le bouton "Se connecter avec l'intranet FSGGB" doit le faire.
-      + (page === "client" ? '<script src="https://intranet.fsggb.workers.dev/sso.js" data-scopes="profil" data-app="Boutique GDB" data-auto="non"><\/script>' : "");
+      // Depuis le 15/12/2026, sso.js est charge par la PAGE PRINCIPALE (voir
+      // construire.mjs : dans ce cadre about:srcdoc, location.origin vaut
+      // "null" et l'intranet refusait le code). Le cadre recoit un RELAIS qui
+      // expose les memes fonctions (jeton, ready, login), executees par le
+      // sso.js de la page principale (meme origine : acces direct a parent).
+      + (page === "client" ? "<script>(function () {" +
+          "function sso() { try { return window.parent !== window ? window.parent.ScoutHubSSO : null; } catch (e) { return null; } }" +
+          "var pret = new Promise(function (ok) { var n = 0; (function voir() { var s = sso(); if (s) return ok(s); if (++n > 150) return ok(null); setTimeout(voir, 100); })(); });" +
+          "window.ScoutHubSSO = {" +
+          "get jeton() { var s = sso(); return s ? s.jeton : null; }," +
+          "get user() { var s = sso(); return s ? s.user : null; }," +
+          "ready: pret.then(function (s) { return s ? s.ready : null; })," +
+          "login: function (o) { return pret.then(function (s) { if (!s) throw new Error(\"Connexion intranet indisponible : rechargez la page.\"); return s.login(o); }); }," +
+          "logout: function () { var s = sso(); return s && s.logout ? s.logout() : null; }" +
+          "};})();<\/script>" : "");
     return html
       .replace(/<head[^>]*>/i, function (balise) { return balise + racine; })
       .replace("__BOOTSTRAP_JSON__", function () { return jsonPourScript(bootstrap); });
