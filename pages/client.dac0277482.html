@@ -9070,6 +9070,9 @@
       var okUnite = uniteMatchArticle(article, options, texte, unitesSelectionnees);
 
       // PREVERSION : le filtre lieu/unite TRIE au lieu de masquer.
+      // Sans tri par la selection, aucun rang ne doit rester d'un affichage
+      // precedent (il regrouperait les articles a tort, voir trierCatalogue_).
+      if (!trier) delete article.__pvRang;
       if (trier) {
         article.__pvRang = pvRangArticle(article, options, okLieu && okUnite, lieuxSelectionnes, unitesSelectionnees);
         return okCategorie && okRecherche && okPrix;
@@ -16200,6 +16203,13 @@ function afficherErreurPaiement(message) {
         // Meme regle cote vendeur : cleOrdreBoutique_ (SCRIPT_Vendeur.html).
         var rangProduit = function (a) { var n = Number(a && a.OrdreProduit); return a && a.OrdreProduit != null && a.OrdreProduit !== "" && n > 0 ? n : Infinity; };
         return liste.map(function (a, i) { return { a: a, i: i }; }).sort(function (x, y) {
+          // 0. filtre groupe/unite actif (connexion, profil) : le regroupement
+          //    par pertinence pour la selection (__pvRang : propres a la
+          //    selection, valables pour tous, pour votre unite...) passe
+          //    AVANT tout le reste, sinon ses sections sont melangees et leur
+          //    titre (« Valables pour tous ») se repete (corrige le 15/12/2026).
+          var rx = x.a.__pvRang, ry = y.a.__pvRang;
+          if (rx !== undefined && ry !== undefined && rx !== ry) return rx - ry;
           var badge = aEtiquette(y.a) - aEtiquette(x.a);
           if (badge) return badge;
           var catX = categoriePrincipale_(x.a), catY = categoriePrincipale_(y.a);
