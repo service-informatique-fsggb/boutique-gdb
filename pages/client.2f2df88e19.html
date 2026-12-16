@@ -7617,7 +7617,7 @@
     </div>
     <div class="shop-header-search">
       <i class="fa-solid fa-magnifying-glass"></i>
-      <input type="search" id="search-bar" oninput="filtrerArticles()" placeholder="Rechercher un article...">
+      <input type="search" id="search-bar" oninput="filtrerArticles()" placeholder="Rechercher un article..." aria-label="Rechercher un article">
     </div>
     <div class="shop-header-actions">
       <button id="tuto-open-button" type="button" onclick="gdbTutoriel_('client')" aria-label="Tutoriel vidéo" title="Tutoriel vidéo : comment commander"><i class="fa-solid fa-circle-play"></i><span class="header-action-label">Tutoriel</span></button>
@@ -7636,7 +7636,7 @@
       <button type="button" onclick="document.getElementById('shop-sidebar').classList.toggle('is-open')">
         <i class="fa-solid fa-filter"></i> Filtres
       </button>
-      <input type="search" id="search-bar-mobile" oninput="filtrerArticlesMobile()" placeholder="Recherche rapide...">
+      <input type="search" id="search-bar-mobile" oninput="filtrerArticlesMobile()" placeholder="Recherche rapide..." aria-label="Rechercher un article">
     </div>
 
     <aside id="shop-sidebar" class="shop-sidebar">
@@ -8137,6 +8137,7 @@
 
   function chargerArticles() {
     restaurerPanierDepuisStockage();
+    synchroniserPanierCompte_();
     // Construit les cases de filtre AVANT tout ce qui les lit ou les coche
     // (restaurerFiltresBoutique, filtres automatiques par e-mail...) : la
     // taxonomie arrive avec la page, aucune attente reseau ici.
@@ -8222,8 +8223,10 @@
       localStorage.setItem(SHOP_EMAIL_STORAGE_KEY, email);
       if (session) localStorage.setItem(SHOP_SESSION_STORAGE_KEY, session);
     } catch (e) { /* stockage indisponible */ }
-    // Un article demandé AVANT la connexion est ajouté maintenant.
-    window.setTimeout(reprendreAjoutEnAttente_, 500);
+    // R-38 : panier du compte relu d'abord.
+    // Un article demandé AVANT la connexion est ajouté ensuite.
+    if (typeof synchroniserPanierCompte_ === "function") synchroniserPanierCompte_(function () { window.setTimeout(reprendreAjoutEnAttente_, 100); });
+    else window.setTimeout(reprendreAjoutEnAttente_, 500);
   }
 
   // --- Connexion unifiee FSGGB (SSO intranet) ------------------------------
@@ -10084,7 +10087,7 @@
         panier.slice(0, 3).forEach(function (article) {
           html.push(
             '<article class="cart-preview-line">' +
-            '<img loading="lazy" decoding="async" src="' + escapeHtml(article.Image || "") + '" alt="">' +
+            '<img loading="lazy" decoding="async" src="' + escapeHtml(article.Image || "") + '" alt="' + escapeHtml(article.Nom || "") + '">' +
             '<div><strong>' + escapeHtml(article.Nom) + '</strong><span>' + escapeHtml(article.Description || "") + '</span><small>Qté ' + escapeHtml(article.Quantite) + ' · ' + formatPrix(article.Prix * article.Quantite) + ' €</small></div>' +
             '</article>'
           );
@@ -10145,7 +10148,7 @@
       panier.forEach(function (article, index) {
         html.push(
           '<article class="cart-page-line">' +
-          '<img loading="lazy" decoding="async" src="' + escapeHtml(article.Image || "") + '" alt="">' +
+          '<img loading="lazy" decoding="async" src="' + escapeHtml(article.Image || "") + '" alt="' + escapeHtml(article.Nom || "") + '">' +
           '<div class="cart-page-line-info"><strong>' + escapeHtml(article.Nom) + '</strong><span>' + escapeHtml(article.Description || "") + '</span><small>' + formatPrix(article.Prix) + ' € / unité</small></div>' +
           '<label class="cart-page-quantity">Quantité<input type="number" min="1" max="' + escapeHtml(plafondQuantitePanier_(article)) + '" value="' + escapeHtml(article.Quantite) + '" onchange="modifierPrix(' + index + ', this.value, this)"></label>' +
           '<strong class="cart-page-line-total" data-ligne-total="' + index + '">' + formatPrix(article.Prix * article.Quantite) + ' €</strong>' +
@@ -11392,13 +11395,164 @@
     return error && error.message ? error.message : String(error || "Erreur inconnue");
   }
 
-  function enregistrerPanierDansStockage() {
+  function enregistrerPanierDansStockage(sansEnvoiCompte) {
     try {
       localStorage.setItem(SHOP_CART_STORAGE_KEY, JSON.stringify(panier));
     } catch (e) {
       console.warn("Panier non sauvegarde", e);
     }
+    if (!sansEnvoiCompte) programmerEnvoiPanierCompte_();
   }
+
+  // ---- R-38 : panier enregistre aussi avec le compte du membre ----------
+  // La copie locale reste la reference immediate (affichage sans attente,
+  // panier garde a la deconnexion, R-08). Elle est envoyee au compte peu
+  // apres chaque changement, et relue a la connexion, au chargement et au
+  // retour sur l'onglet. Etat local (SHOP_CART_META_KEY) :
+  //   email     : compte auquel appartient le panier local ;
+  //   version   : version du compte deja connue de cet appareil ;
+  //   aEnvoyer  : changement local pas encore confirme par le serveur.
+  // Regles : un changement local non envoye gagne ; sinon la version du
+  // compte, si elle a change, remplace le panier local ; un panier local d'un
+  // AUTRE membre (ordinateur partage) est remplace par celui du compte (il
+  // reste enregistre sur le compte de son proprietaire) ; un panier local
+  // sans proprietaire est fusionne avec celui du compte.
+  var SHOP_CART_META_KEY = "boutiqueGdbPanierCompte";
+  var minuteurPanierCompte_ = null;
+  var modifsPanierCompte_ = 0;
+  var derniereLecturePanierCompte_ = 0;
+
+  function lireMetaPanier_() {
+    try { var m = JSON.parse(localStorage.getItem(SHOP_CART_META_KEY) || "{}"); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; }
+  }
+  function ecrireMetaPanier_(meta) {
+    try { localStorage.setItem(SHOP_CART_META_KEY, JSON.stringify(meta || {})); } catch (e) { /* stockage indisponible */ }
+  }
+  function serveurPanierDisponible_() {
+    return typeof google !== "undefined" && google.script && google.script.run;
+  }
+
+  function programmerEnvoiPanierCompte_() {
+    var email = getVerifiedEmail();
+    var meta = lireMetaPanier_();
+    if (!email || !getSessionClient()) {
+      // Changement hors connexion : envoyé à la prochaine connexion du même membre.
+      if (meta.email) { meta.aEnvoyer = true; ecrireMetaPanier_(meta); }
+      return;
+    }
+    if (meta.email && meta.email !== email) meta.version = 0;
+    meta.email = email;
+    meta.aEnvoyer = true;
+    ecrireMetaPanier_(meta);
+    modifsPanierCompte_++;
+    if (minuteurPanierCompte_) window.clearTimeout(minuteurPanierCompte_);
+    minuteurPanierCompte_ = null;
+    if (lecturePanierCompteEnCours_) return; // la reponse de la lecture enverra
+    minuteurPanierCompte_ = window.setTimeout(envoyerPanierCompte_, 800);
+  }
+
+  function envoyerPanierCompte_() {
+    minuteurPanierCompte_ = null;
+    var email = getVerifiedEmail(), session = getSessionClient();
+    if (!email || !session || !serveurPanierDisponible_()) return;
+    var numero = modifsPanierCompte_;
+    google.script.run
+      .withSuccessHandler(function (r) {
+        if (!r || !r.success || getVerifiedEmail() !== email) return;
+        var meta = lireMetaPanier_();
+        if (meta.email !== email) return;
+        meta.version = r.version;
+        if (numero === modifsPanierCompte_) meta.aEnvoyer = false;
+        ecrireMetaPanier_(meta);
+      })
+      .withFailureHandler(function (e) { console.warn("Panier non enregistre sur le compte", e); })
+      .enregistrerPanierCompte(email, session, JSON.stringify(panier));
+  }
+
+  function lignesPanierValides_(liste) {
+    return (Array.isArray(liste) ? liste : []).map(function (l) {
+      l = Object.assign({}, l); l.Quantite = Number(l.Quantite || 0); return l;
+    }).filter(function (l) { return l.ID && l.Quantite > 0; });
+  }
+
+  function fusionnerPaniers_(local, compte) {
+    var resultat = lignesPanierValides_(compte);
+    lignesPanierValides_(local).forEach(function (ligne) {
+      var meme = resultat.find(function (l) { return String(l.ID) === String(ligne.ID); });
+      if (!meme) resultat.push(ligne);
+      else meme.Quantite = Math.min(plafondQuantitePanier_(meme), Math.max(Number(meme.Quantite), Number(ligne.Quantite)));
+    });
+    return resultat;
+  }
+
+  function cleePanier_(liste) {
+    return lignesPanierValides_(liste).map(function (l) { return l.ID + "x" + l.Quantite; }).sort().join(",");
+  }
+
+  var lecturePanierCompteEnCours_ = false;
+  function synchroniserPanierCompte_(ensuite) {
+    var fini = false;
+    var terminer = function () { lecturePanierCompteEnCours_ = false; if (!fini) { fini = true; if (typeof ensuite === "function") ensuite(); } };
+    var email = getVerifiedEmail(), session = getSessionClient();
+    if (!email || !session || !serveurPanierDisponible_()) { terminer(); return; }
+    derniereLecturePanierCompte_ = Date.now();
+    lecturePanierCompteEnCours_ = true;
+    var metaAvant = lireMetaPanier_();
+    var numero = modifsPanierCompte_;
+    google.script.run
+      .withSuccessHandler(function (r) {
+        try { appliquerPanierCompte_(r, email, metaAvant, numero); } finally { terminer(); }
+      })
+      .withFailureHandler(function (e) { console.warn("Panier du compte non lu", e); terminer(); if (lireMetaPanier_().aEnvoyer) programmerEnvoiPanierCompte_(); })
+      .lirePanierCompte(email, session);
+  }
+
+  function appliquerPanierCompte_(r, email, metaAvant, numero) {
+    if (!r || !r.success || getVerifiedEmail() !== email) return;
+    var duCompte = lignesPanierValides_(r.panier);
+    var version = Number(r.version) || 0;
+    var memeCompte = metaAvant.email === email;
+    var changePendantLecture = numero !== modifsPanierCompte_;
+    if (memeCompte && metaAvant.aEnvoyer) { lecturePanierCompteEnCours_ = false; envoyerPanierCompte_(); return; }
+    if (memeCompte && version && Number(metaAvant.version) === version) {
+      if (changePendantLecture) { lecturePanierCompteEnCours_ = false; envoyerPanierCompte_(); }
+      return;
+    }
+    var avant = cleePanier_(panier);
+    var aRenvoyer = false;
+    if (!version) {
+      // Rien encore sur le compte : on y depose le panier de cet appareil
+      // s'il est a ce membre ou sans proprietaire.
+      if (metaAvant.email && !memeCompte && !changePendantLecture) panier = [];
+      aRenvoyer = panier.length > 0;
+    } else if ((memeCompte || metaAvant.email) && !changePendantLecture) {
+      panier = duCompte;
+    } else {
+      // Panier sans proprietaire, ou article ajoute pendant la lecture :
+      // fusion (rien n'est perdu), puis envoi au compte.
+      panier = fusionnerPaniers_(panier, duCompte);
+      aRenvoyer = cleePanier_(panier) !== cleePanier_(duCompte);
+    }
+    ecrireMetaPanier_({ email: email, version: version, aEnvoyer: false });
+    lecturePanierCompteEnCours_ = false;
+    enregistrerPanierDansStockage(true);
+    if (aRenvoyer) programmerEnvoiPanierCompte_();
+    if (cleePanier_(panier) !== avant) {
+      if (typeof synchroniserPanierAvecCatalogue_ === "function") synchroniserPanierAvecCatalogue_();
+      mettreAJourCompteurPanier();
+      var page = document.getElementById("cart-page");
+      if (page && page.classList.contains("is-open") && typeof rendrePagePanier === "function") rendrePagePanier();
+    }
+  }
+  window.synchroniserPanierCompte_ = synchroniserPanierCompte_;
+
+  // Retour sur l'onglet (le panier a pu changer sur un autre appareil) : au
+  // plus une lecture par minute. Fermeture de la page : envoi immediat d'un
+  // changement encore en attente.
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && Date.now() - derniereLecturePanierCompte_ > 60000) synchroniserPanierCompte_();
+    else if (document.visibilityState === "hidden" && minuteurPanierCompte_) { window.clearTimeout(minuteurPanierCompte_); envoyerPanierCompte_(); }
+  });
 
   function restaurerPanierDepuisStockage() {
     try {
@@ -11424,6 +11578,7 @@
     try {
       localStorage.removeItem(SHOP_CART_STORAGE_KEY);
     } catch (e) {}
+    programmerEnvoiPanierCompte_();
     mettreAJourCompteurPanier();
   }
 
@@ -14905,7 +15060,7 @@ function afficherErreurPaiement(message) {
       var hote = (String(x.site).match(/^https?:\/\/([^\/]+)/) || [])[1] || "";
       var logo = x.logo || (hote ? "https://www.google.com/s2/favicons?sz=128&domain=" + encodeURIComponent(hote.replace(/^www\./, "")) : "");
       return '<a class="pv-partenaire-carte" href="' + escapeHtml(x.site) + '" target="_blank" rel="noopener">' +
-        '<span class="pv-logo" data-initiale="' + escapeHtml(String(x.nom || "?").charAt(0).toUpperCase()) + '">' + (logo ? '<img src="' + escapeHtml(logo) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
+        '<span class="pv-logo" data-initiale="' + escapeHtml(String(x.nom || "?").charAt(0).toUpperCase()) + '">' + (logo ? '<img src="' + escapeHtml(logo) + '" alt="' + escapeHtml("Logo " + (x.nom || "")) + '" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
         '<span class="pv-partenaire-texte"><strong>' + escapeHtml(x.nom) + '</strong>' + (x.description ? '<small>' + escapeHtml(x.description) + '</small>' : '') + '</span>' +
         '<i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>';
     }).join("");
@@ -16676,6 +16831,43 @@ function afficherErreurPaiement(message) {
   .pv-copier { margin-left: 8px; padding: 2px 9px; border-radius: 6px; border: 1px solid rgba(0,0,0,.2); background: #fff; color: inherit; font: inherit; font-size: .8em; cursor: pointer; vertical-align: middle; white-space: nowrap; }
   .pv-copier:hover { background: #f4f1e8; }
   .pv-copier.is-copie { border-color: #2e7d32; color: #2e7d32; }
+</style>
+<style>
+  /* ===== R-22 (T-03, 16/12/2026) : téléphone =====
+     En-tête : 161 px sur 664 (un quart de l'écran d'un iPhone 13). Il passe à
+     deux lignes : logo + titre + icônes de navigation, puis les boutons
+     (avec leur texte, voir plus haut). « Suivant » et « Niveau supérieur »
+     sont masqués sur téléphone : le retour du téléphone et « Précédent »
+     suffisent, et la ligne tient ainsi sur un écran de 360 px. */
+  @media (max-width: 700px) {
+    .shop-header { padding-top: 8px !important; padding-bottom: 8px !important; gap: 8px !important; min-height: 0 !important; }
+    .shop-header-brand-zone { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between; gap: 8px !important; width: 100%; }
+    .shop-header .brand-block { min-width: 0; gap: 8px !important; }
+    .shop-header .app-logo { width: 32px !important; height: 32px !important; }
+    .shop-header .shop-kicker { display: none !important; }
+    .shop-header h1 { font-size: 19px !important; line-height: 1.15 !important; white-space: nowrap; margin: 0 !important; }
+    .shop-header .shop-nav-ligne { flex: 0 0 auto; margin: 0 !important; padding: 0 !important; }
+    #nav-suivant, #nav-monter, .shop-nav-ligne #header-breadcrumb { display: none !important; }
+    .shop-header .shop-nav-bouton { width: 40px !important; height: 40px !important; }
+    .shop-header-actions > button { min-height: 44px !important; height: 44px !important; }
+
+    /* Fiche produit : nom, prix et « Ajouter au panier » remontent juste sous
+       les photos de l'article ; le « Rendu porté » passe après. */
+    .product-dialog .product-gallery { display: contents !important; }
+    .product-dialog > .shop-back-arrow { order: 0; }
+    .product-dialog #product-main-image { order: 1; max-height: 26vh; width: 100%; object-fit: contain; }
+    .product-dialog #product-thumbnails { order: 2; }
+    .product-dialog > .product-info { order: 3; }
+    .product-dialog #product-rendu { order: 4; }
+    .product-dialog .product-info { row-gap: 8px !important; }
+    .product-dialog #product-quantity-note:empty { display: none; }
+  }
+
+  /* Cibles au doigt d'au moins 44 px (cases « Ce que je porte » des uniformes) :
+     zone cliquable agrandie autour de la même pastille, sans rien déplacer. */
+  @media (pointer: coarse) {
+    .pv-coche-lab { width: 44px; height: 44px; top: -15px; left: -15px; }
+  }
 </style>
 
   <script>
