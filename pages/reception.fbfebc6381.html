@@ -2654,6 +2654,9 @@
 </head>
 <body>
   <main class="reception" id="reception"></main>
+  <p class="retour-boutique" id="retour-boutique" hidden><a href="#" target="_top"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Retour à la boutique</a></p>
+  <style>body{align-content:center}.retour-boutique{text-align:center;margin:18px 0 4px;font:14px system-ui,-apple-system,"Segoe UI",sans-serif}.retour-boutique a{color:#000761;font-weight:600;text-decoration:none}.retour-boutique a:hover{text-decoration:underline}</style>
+  <script>(function () { var u = (window.RECEPTION || {}).urlBoutique, p = document.getElementById("retour-boutique"); if (u && p) { p.querySelector("a").href = u; p.hidden = false; } })();</script>
   <script>
     (function () {
       var r = window.RECEPTION || {};

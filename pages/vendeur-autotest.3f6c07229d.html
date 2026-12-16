@@ -14101,8 +14101,8 @@
             <div class="seller-restock-controls">
               <input id="product-detail-restock" type="number" min="0" step="1" placeholder="Quantité">
               <select id="product-detail-restock-mode">
-                <option value="definir">Définir à</option>
-                <option value="ajouter">Ajouter</option>
+                <option value="ajouter" selected>Ajouter au stock</option>
+                <option value="definir">Remplacer le stock par</option>
               </select>
               <button type="button" class="seller-confirm-button" onclick="reapprovisionnerProduitUI()"><i class="fa-solid fa-truck-ramp-box"></i> Appliquer</button>
               <button type="button" class="seller-secondary-button seller-etiquettes-bouton" onclick="imprimerEtiquettesProduit_()" title="Étiquettes QR à coller sur les rayonnages : un scan ouvre le stock de la variante"><i class="fa-solid fa-qrcode"></i> Étiquettes QR</button>
@@ -25149,6 +25149,16 @@
      dans rendrePanneauAxe(). */
 
   function enregistrerVarianteRapide(articleId, modifications, ligne, rowNumber, reperage) {
+    // R-05 (V-32) : stock négatif refusé avant tout envoi (le serveur refuse aussi).
+    if (modifications && modifications.stock !== undefined && modifications.stock !== null && modifications.stock !== ""
+      && Number(String(modifications.stock).replace(",", ".")) < 0) {
+      afficherMessageVendeur("Le stock ne peut pas être négatif : valeur non enregistrée.", "error");
+      var champStock = ligne && ligne.querySelector ? ligne.querySelector('input[data-champ="stock"], input[name="stock"]') : null;
+      var actuel = trouverArticle(articleId);
+      if (champStock && actuel) champStock.value = Number(actuel.stock || 0);
+      if (ligne) ligne.classList.remove("is-saving");
+      return;
+    }
     // Calcule AVANT l'envoi (le tableau de bord porte encore l'etat d'avant) :
     // sert a proposer l'annulation une fois l'enregistrement confirme.
     var difference = differenceVariante_(articleId, modifications);
@@ -25676,7 +25686,16 @@
     var champ = document.getElementById("product-detail-restock");
     var mode = document.getElementById("product-detail-restock-mode");
     var quantite = champ ? champ.value : "";
-    if (quantite === "") { afficherMessageVendeur("Indiquez une quantite"); return; }
+    if (quantite === "") { afficherMessageVendeur("Indiquez une quantité"); return; }
+    // R-03 (V-37) : « Ajouter » par défaut ; remplacer TOUS les stocks demande
+    // une confirmation qui montre ce qui va être écrasé.
+    var modeChoisi = mode ? mode.value : "ajouter";
+    if (modeChoisi === "definir") {
+      var variantesFiche = (typeof variantesDuProduitCourant === "function" ? variantesDuProduitCourant() : []) || [];
+      var apercu = variantesFiche.slice(0, 6).map(function (v) { return "• " + (v.description || v.nom || "Variante") + " : " + Number(v.stock || 0); }).join("\n");
+      if (!confirm("Remplacer le stock de " + (variantesFiche.length || "toutes les") + " variante(s) de « " + fiche.nom + " » par " + quantite + " ?\n\nStocks actuels :\n" + apercu + (variantesFiche.length > 6 ? "\n…" : "") + "\n\nPour ajouter " + quantite + " à chaque stock, choisissez plutôt « Ajouter au stock »."))
+        return;
+    }
 
     var bouton = document.querySelector("#seller-tab-product-detail .seller-restock-controls .seller-confirm-button");
     boutonOccupe_(bouton, true);
@@ -25696,7 +25715,7 @@
         boutonOccupe_(bouton, false);
         afficherMessageVendeur("Erreur: " + getErrorMessage(error), "error");
       })
-      .reapprovisionnerProduit(fiche.nom, quantite, mode ? mode.value : "definir");
+      .reapprovisionnerProduit(fiche.nom, quantite, modeChoisi);
   }
   window.reapprovisionnerProduitUI = reapprovisionnerProduitUI;
 
@@ -28203,6 +28222,7 @@
       : !catValue ? "Choisissez au moins une catégorie (rayon)."
       : (partenaire && !/^https?:\/\/[^\s]+$/i.test(urlPartenaire.trim())) ? "L'adresse du partenaire doit commencer par https://"
       : "";
+    if (!manque && Number(document.getElementById("article-stock").value) < 0) manque = "Le stock ne peut pas être négatif.";
     if (manque) { if (erreurForm) erreurForm.textContent = manque; return; }
     // V-26 : un produit NEUF sans image est signalé (une variante d'un produit
     // existant retombe sur l'image générale, pas besoin de prévenir). Second
@@ -28404,7 +28424,18 @@
   // la variante est remise a sa place avec un message d'erreur.
   function supprimerArticleDirect(id, apresSucces, fermerAvant) {
     if (!id) return;
-    if (!confirm("Supprimer définitivement cette variante ? Cette action retire la ligne de la base articles.")) return;
+    // R-04 (V-36) : prévenir quand la variante figure déjà dans des commandes
+    // (l'historique garde le nom, mais la variante disparaît du catalogue,
+    // des stocks et des statistiques).
+    var refsCommandes = {};
+    ((sellerState.dashboard && sellerState.dashboard.lignesCommande) || []).forEach(function (l) {
+      if (String(l.ArticleID) === String(id) && l.Reference) refsCommandes[l.Reference] = true;
+    });
+    var nbCommandes = Object.keys(refsCommandes).length;
+    var messageSuppression = nbCommandes
+      ? "Attention : cette variante figure déjà dans " + nbCommandes + " commande" + (nbCommandes > 1 ? "s" : "") + " (" + Object.keys(refsCommandes).slice(0, 3).join(", ") + (nbCommandes > 3 ? "…" : "") + ").\n\nLa supprimer la retire du catalogue, des stocks et des statistiques ; les commandes passées gardent seulement son nom. Pour la cacher sans rien perdre, utilisez plutôt « Archiver ».\n\nSupprimer définitivement quand même ?"
+      : "Supprimer définitivement cette variante ? Cette action retire la ligne de la base articles.";
+    if (!confirm(messageSuppression)) return;
 
     if (fermerAvant && typeof apresSucces === "function") {
       apresSucces();

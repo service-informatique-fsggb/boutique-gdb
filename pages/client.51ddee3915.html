@@ -10154,11 +10154,20 @@
         );
       });
       html.push('</div>');
-      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">Retrait sur place : sans frais. Livraison standard et Point Mondial Relay : frais indiqués à l\'étape suivante.</small></div><button type="button" onclick="ouvrirCheckoutWindow()"><i class="fa-solid fa-lock"></i> Finaliser la commande</button></footer>');
+      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">Retrait sur place : sans frais. Livraison standard et Point Mondial Relay : frais indiqués à l\'étape suivante.</small>' + avisMontantMinimum_(total) + '</div><button type="button" onclick="ouvrirCheckoutWindow()"><i class="fa-solid fa-lock"></i> Finaliser la commande</button></footer>');
     }
     html.push('  </div></div>');
     cartPage.innerHTML = html.join("");
   }
+
+  // R-12 (C-51) : HelloAsso refuse un paiement par carte sous 1,00 € ; on le
+  // dit dès le panier au lieu d'un message brut à l'étape 4. Pas de blocage :
+  // des frais de livraison ou un paiement par virement (unités) peuvent suffire.
+  function avisMontantMinimum_(total) {
+    if (!(Number(total) > 0 && Number(total) < 1)) return "";
+    return '<small class="cart-page-minimum" role="note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Le paiement par carte demande au moins 1,00 € (règle HelloAsso). Ajoutez un article, ou choisissez une livraison payante à l\'étape suivante.</small>';
+  }
+  window.avisMontantMinimum_ = avisMontantMinimum_;
 
   function modifierPrix(index, nouvelleQuantite, champ) {
     var article = panier[index];
@@ -10180,6 +10189,9 @@
       if (totalLigne) totalLigne.textContent = formatPrix(article.Prix * article.Quantite) + " €";
       var totalCommande = page.querySelector(".cart-page-summary strong");
       if (totalCommande) totalCommande.textContent = formatPrix(getTotalPanier()) + " €";
+      var avisMin = page.querySelector(".cart-page-minimum");
+      if (avisMin) avisMin.outerHTML = avisMontantMinimum_(getTotalPanier()) || '<span class="cart-page-minimum" hidden></span>';
+      else if (getTotalPanier() < 1) { var resume = page.querySelector(".cart-page-summary > div"); if (resume) resume.insertAdjacentHTML("beforeend", avisMontantMinimum_(getTotalPanier())); }
       if (quantite > article.Quantite && typeof afficherToast_ === "function") afficherToast_("Quantité ramenée à " + article.Quantite + " (maximum disponible).");
       return;
     }
@@ -10572,7 +10584,7 @@
 
   function montantCommandeAffiche_(commande) {
     var n = montantCommandeOuNull_(commande);
-    return n === null ? "—" : n.toFixed(2) + " €";
+    return n === null ? "—" : formatPrix(n) + " €";
   }
 
   // Statuts stockes sans accents dans la feuille ("Livree", "A traiter"...).
@@ -10592,6 +10604,35 @@
       : (cle === "annulee" ? "is-cancelled" : "is-todo");
     return { libelle: LIBELLES_STATUT_COMMANDE_[cle] || brut, classe: classe };
   }
+
+  // R-14 (C-55) : « 2026-12-16 10:12:00 » -> « 16/12/2026 ».
+  function dateCourteFr_(texte) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(texte || ""));
+    return m ? m[3] + "/" + m[2] + "/" + m[1] : String(texte || "").split(" ")[0];
+  }
+
+  function payerCommandeCompte_(reference, bouton) {
+    if (!reference || typeof google === "undefined" || !google.script || !google.script.run) return;
+    if (bouton) { bouton.disabled = true; bouton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span> Préparation du paiement…</span>'; }
+    google.script.run
+      .withSuccessHandler(function (r) {
+        if (r && r.success && r.redirectUrl) {
+          if (typeof enregistrerCommandeEnAttente_ === "function") enregistrerCommandeEnAttente_(r);
+          var lien = document.createElement("a");
+          lien.href = r.redirectUrl; lien.target = "_top"; lien.rel = "noopener";
+          document.body.appendChild(lien); lien.click(); lien.remove();
+          return;
+        }
+        if (bouton) { bouton.disabled = false; bouton.innerHTML = '<i class="fa-solid fa-credit-card"></i><span> Payer ma commande</span>'; }
+        showAlert("Paiement impossible", (r && r.error) || "Le lien de paiement n'a pas pu être préparé.");
+      })
+      .withFailureHandler(function (e) {
+        if (bouton) { bouton.disabled = false; bouton.innerHTML = '<i class="fa-solid fa-credit-card"></i><span> Payer ma commande</span>'; }
+        showAlert("Paiement impossible", getErrorMessage(e));
+      })
+      .reprendrePaiementCommande(getVerifiedEmail(), getSessionClient(), reference);
+  }
+  window.payerCommandeCompte_ = payerCommandeCompte_;
 
   function rendreCompteClient(account) {
     account = account || { email: getVerifiedEmail(), commandes: [], lignes: [] };
@@ -10635,12 +10676,12 @@
     infosHtml.push(
       '<div class="account-stats-grid">',
       '  <div class="account-stat"><span>Commandes</span><strong>' + totalOrders + '</strong></div>',
-      '  <div class="account-stat"><span>Total dépensé</span><strong>' + totalSpent.toFixed(2) + ' €</strong></div>',
+      '  <div class="account-stat"><span>Total dépensé</span><strong>' + formatPrix(totalSpent) + ' €</strong></div>',
       '</div>',
       // Avoir : sommes payees pour des articles en rupture, deduites
       // automatiquement de la prochaine commande (BACK_Avoirs.js).
       Number(account.avoir) > 0
-        ? '<p class="account-avoir"><i class="fa-solid fa-piggy-bank"></i> Avoir disponible : <strong>' + Number(account.avoir).toFixed(2) + ' €</strong>, déduit automatiquement de votre prochaine commande.</p>'
+        ? '<p class="account-avoir"><i class="fa-solid fa-piggy-bank"></i> Avoir disponible : <strong>' + formatPrix(account.avoir) + ' €</strong>, déduit automatiquement de votre prochaine commande.</p>'
         : ''
     );
     if (lastCmd) {
@@ -10708,7 +10749,7 @@
           '<section class="account-history-group">',
           '  <header class="account-history-group-head">',
           '    <span class="account-history-dest"><i class="fa-solid fa-location-dot"></i> ' + escapeHtml(dest) + '</span>',
-          '    <span class="account-history-sum">' + cmds.length + ' commande' + (cmds.length > 1 ? 's' : '') + ' • ' + totalDest.toFixed(2) + ' €</span>',
+          '    <span class="account-history-sum">' + cmds.length + ' commande' + (cmds.length > 1 ? 's' : '') + ' • ' + formatPrix(totalDest) + ' €</span>',
           '  </header>',
           '  <div class="account-history-group-body">'
         );
@@ -10727,7 +10768,7 @@
             '    <div class="account-order-row" role="button" tabindex="0" aria-expanded="false" onclick="basculerDetailCommandeCompte(this, \'' + refSure + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault(); basculerDetailCommandeCompte(this, \'' + refSure + '\');}">',
             '      <div class="account-order-ref">',
             '        <strong>' + escapeHtml(commande.Reference || "Commande") + '</strong>',
-            '        <span>' + escapeHtml(commande.Date ? commande.Date.split(" ")[0] : "") + '</span>',
+            '        <span>' + escapeHtml(dateCourteFr_(commande.Date)) + '</span>',
             '        <span class="account-payment-badge ' + badgePaiement.classe + '"><i class="fa-solid ' + badgePaiement.icone + '"></i> ' + escapeHtml(badgePaiement.texte) + '</span>',
             '      </div>',
             '      <div class="account-order-amount">',
@@ -10738,6 +10779,8 @@
             bordereauUrl ? '        <a class="order-document-link" href="' + escapeHtml(bordereauUrl) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"><i class="fa-solid fa-file-pdf"></i><span> Bordereau</span></a>' : '',
             // Suivi du colis (numero saisi par le vendeur, BACK_SuiviColis.js).
             commande.SuiviUrl ? '        <a class="order-document-link" href="' + escapeHtml(commande.SuiviUrl) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="' + escapeHtml((commande.SuiviLibelle || "") + " " + (commande.SuiviNumero || "")) + '"><i class="fa-solid fa-truck-fast"></i><span> Suivre le colis</span></a>' : '',
+            // R-14 (C-55) : commande carte pas encore réglée -> nouveau lien HelloAsso.
+            commande.Paiement === "En attente de paiement" ? '        <button type="button" class="order-document-link account-pay-button" onclick="event.stopPropagation(); payerCommandeCompte_(\'' + refSure + '\', this)"><i class="fa-solid fa-credit-card"></i><span> Payer ma commande</span></button>' : '',
             '        <i class="fa-solid fa-chevron-down account-order-chevron"></i>',
             '      </div>',
             '    </div>',
@@ -10922,7 +10965,7 @@
             ligne.option ? '    <span>' + escapeHtml(ligne.option) + '</span>' : '',
             '    <small>Quantité : ' + escapeHtml(String(quantite || 0)) + (trouve ? '' : ' · plus disponible à la vente') + '</small>',
             '  </div>',
-            '  <strong class="account-order-line-total">' + Number(ligne.total || 0).toFixed(2) + ' €</strong>',
+            '  <strong class="account-order-line-total">' + formatPrix(ligne.total || 0) + ' €</strong>',
             '</div>'
           ].join("");
         }).join("") + '<button type="button" class="account-order-reorder-button" onclick=\'recommanderArticlesCommande(' + JSON.stringify(lignes).replace(/'/g, "&#39;") + ')\'><i class="fa-solid fa-cart-plus"></i> Recommander ces articles</button>';
@@ -16577,6 +16620,10 @@ function afficherErreurPaiement(message) {
   .cart-page-changements i { margin-top: 3px; color: var(--shop-gold, #c8a24a); }
   .cart-page-changements ul { margin: 4px 0 0; padding-left: 18px; }
   .cart-page-attente p { margin: 4px 0 8px; }
+  button.account-pay-button { font: inherit; font-size: 12px; font-weight: bold; cursor: pointer; color: var(--shop-white, #fff); background: var(--shop-blue, #000761); border-color: var(--shop-blue, #000761); }
+  button.account-pay-button:disabled { opacity: .7; cursor: wait; }
+  .cart-page-minimum { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #fdf3dc; color: #6b4e00; font-size: .85em; line-height: 1.35; }
+  .cart-page-minimum i { margin-top: 2px; }
   .cart-page-attente-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .cart-page-attente-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(0,0,0,.18); background: #fff; color: inherit; font: inherit; font-size: .9em; cursor: pointer; }
   .cart-page-attente-actions .alert-action-btn { margin: 0; display: inline-flex; gap: 6px; align-items: center; padding: 7px 14px; border-radius: 8px; background: var(--shop-navy, #0b1260); color: #fff; font-weight: 600; font-size: .9em; text-decoration: none; }
