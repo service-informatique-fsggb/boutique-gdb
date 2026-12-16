@@ -13231,6 +13231,19 @@
   /* R-19 : une seule police dans la console (Georgia restait sur des boutons). */
   .seller-body button, .seller-body select, .seller-body input, .seller-body textarea { font-family: var(--font-body); }
 </style>
+<style>
+  /* R-21 : petit formulaire « Ajouter une variante » dans la fiche produit. */
+  .seller-variante-rapide { display: grid; gap: 10px; margin: 0 0 12px; padding: 14px 16px; border: 1px solid var(--theme-success); border-radius: var(--radius-field, 8px); background: rgba(46, 125, 50, 0.04); }
+  .seller-variante-rapide-titre { margin: 0; font-weight: bold; color: var(--seller-blue, var(--theme-primary)); }
+  .seller-variante-rapide-champs { display: grid; grid-template-columns: minmax(0, 2fr) minmax(110px, 1fr) minmax(110px, 1fr); gap: 10px; }
+  .seller-variante-rapide-champs label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+  .seller-variante-rapide-champs input { width: 100%; min-height: 40px; box-sizing: border-box; }
+  .seller-variante-rapide-erreur { margin: 0; min-height: 0; color: var(--theme-danger, #b00020); font-size: 13px; }
+  .seller-variante-rapide-erreur:empty { display: none; }
+  .seller-variante-rapide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .seller-variante-rapide-aide { margin: 0; font-size: 12px; color: var(--seller-muted, #5b5f7a); }
+  @media (max-width: 640px) { .seller-variante-rapide-champs { grid-template-columns: 1fr 1fr; } .seller-variante-rapide-champs label:first-child { grid-column: 1 / -1; } }
+</style>
 
   <script>
   // TELEPHONE : zones tactiles decalees. La page tourne dans des iframes
@@ -24976,8 +24989,13 @@
     ligneAjout.type = "button";
     ligneAjout.className = "seller-variant-editor-row seller-variant-add-row";
     ligneAjout.innerHTML = '<i class="fa-solid fa-plus"></i><span>Ajouter une variante à ce produit</span>';
-    ligneAjout.addEventListener("click", ajouterVarianteDepuisFiche);
+    ligneAjout.addEventListener("click", ouvrirAjoutVarianteRapide_);
     conteneur.appendChild(ligneAjout);
+    var ajoutRapide = sellerState.ajoutVarianteRapide;
+    if (ajoutRapide && ajoutRapide.produit === cleProduitFiche_()) {
+      ligneAjout.setAttribute("aria-expanded", "true");
+      conteneur.appendChild(formulaireAjoutVarianteRapide_(ajoutRapide));
+    }
     if (variantes.length >= 3) {
       var lienLot = document.createElement("button");
       lienLot.type = "button";
@@ -25744,6 +25762,139 @@
     });
   }
   window.ajouterVarianteDepuisFiche = ajouterVarianteDepuisFiche;
+
+  // R-21 (V-35, 16/12/2026) : ajouter une simple taille ou couleur ne passe
+  // plus par le grand formulaire (image, informations, variante, prix,
+  // étiquette). Un petit formulaire s'ouvre dans la fiche : nom de la
+  // variante, prix, stock. Rayon, seuil d'alerte et poids sont repris de la
+  // première variante ; groupe et unité seulement s'ils sont communs à toutes
+  // (axesCommunsVariantes_). Les mots-clés, propres à chaque variante, ne sont
+  // pas recopiés. Pas d'image : la variante affiche
+  // l'image générale du produit tant qu'elle n'a pas la sienne. Le grand
+  // formulaire reste accessible par « Formulaire complet ».
+  function cleProduitFiche_() {
+    var fiche = sellerState.ficheProduit;
+    return fiche ? fiche.nom + "|" + (fiche.categorie || "") : "";
+  }
+
+  // Groupe et unité ne sont recopiés que s'ils sont les mêmes pour toutes les
+  // variantes (ex. une taille de béret) ; s'ils diffèrent (ex. une bande par
+  // groupe), recopier ceux de la première rattacherait la nouvelle variante au
+  // mauvais groupe : on la laisse sans, et le formulaire le dit.
+  function axesCommunsVariantes_(variantes) {
+    var cle = function (liste) { return (Array.isArray(liste) ? liste : String(liste || "").split("|")).map(function (x) { return String(x).trim(); }).filter(Boolean).sort().join("|"); };
+    var premier = variantes[0] || {};
+    var memes = variantes.every(function (v) { return cle(v.lieux) === cle(premier.lieux) && cle(v.unites) === cle(premier.unites); });
+    return memes ? { communs: true, lieux: premier.lieux || [], unites: premier.unites || [] } : { communs: false, lieux: [], unites: [] };
+  }
+
+  function ouvrirAjoutVarianteRapide_() {
+    if (!sellerState.ficheProduit) return;
+    var modele = variantesDuProduitCourant()[0] || {};
+    sellerState.ajoutVarianteRapide = { produit: cleProduitFiche_(), description: "", prix: modele.prix !== undefined && modele.prix !== "" ? String(modele.prix) : "", stock: "0", erreur: "" };
+    rendreFicheProduitVendeur();
+    var champ = document.querySelector('.seller-variante-rapide input[name="description"]');
+    if (champ) { champ.focus(); champ.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+  }
+
+  function fermerAjoutVarianteRapide_() {
+    sellerState.ajoutVarianteRapide = null;
+    rendreFicheProduitVendeur();
+  }
+
+  function formulaireAjoutVarianteRapide_(etat) {
+    var fiche = sellerState.ficheProduit || {};
+    var form = document.createElement("form");
+    form.className = "seller-variante-rapide";
+    form.noValidate = true;
+    form.innerHTML = [
+      '<p class="seller-variante-rapide-titre">Nouvelle variante de « ' + escapeHtml(fiche.nom || "") + ' »</p>',
+      '<div class="seller-variante-rapide-champs">',
+      '  <label>Variante<input name="description" type="text" maxlength="120" autocomplete="off" placeholder="ex. Taille 12 ans, Bretagne…" value="' + escapeHtml(etat.description) + '"></label>',
+      '  <label>Prix en euros<input name="prix" type="number" min="0" step="0.01" inputmode="decimal" value="' + escapeHtml(etat.prix) + '"></label>',
+      '  <label>Quantité en stock<input name="stock" type="number" min="0" step="1" inputmode="numeric" value="' + escapeHtml(etat.stock) + '"></label>',
+      '</div>',
+      '<p class="seller-variante-rapide-erreur" role="alert">' + escapeHtml(etat.erreur || "") + '</p>',
+      '<div class="seller-variante-rapide-actions">',
+      '  <button type="submit" class="seller-confirm-button"><i class="fa-solid fa-plus"></i> Ajouter la variante</button>',
+      '  <button type="button" class="seller-secondary-button" data-action="annuler">Annuler</button>',
+      '  <button type="button" class="seller-lien-bouton" data-action="complet">Formulaire complet (image, étiquette…)</button>',
+      '</div>',
+      '<p class="seller-variante-rapide-aide">' + (axesCommunsVariantes_(variantesDuProduitCourant()).communs
+        ? "Rayon, groupe, unité, seuil d'alerte et poids sont repris des autres variantes."
+        : "Rayon, seuil d'alerte et poids sont repris des autres variantes. Elles ne sont pas toutes du même groupe ou de la même unité : précisez ceux de la nouvelle ensuite, avec son bouton « Groupe, unité, seuil, statut, étiquette ».") +
+      " Sans image propre, la variante montre l'image générale du produit.</p>"
+    ].join("");
+    // Les valeurs tapées survivent à un nouveau rendu de la fiche.
+    form.addEventListener("input", function (e) {
+      if (e.target && e.target.name && etat.hasOwnProperty(e.target.name)) etat[e.target.name] = e.target.value;
+      if (etat.erreur) { etat.erreur = ""; var z = form.querySelector(".seller-variante-rapide-erreur"); if (z) z.textContent = ""; }
+    });
+    form.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); fermerAjoutVarianteRapide_(); } });
+    form.querySelector('[data-action="annuler"]').addEventListener("click", fermerAjoutVarianteRapide_);
+    form.querySelector('[data-action="complet"]').addEventListener("click", function () {
+      sellerState.ajoutVarianteRapide = null;
+      ajouterVarianteDepuisFiche();
+    });
+    form.addEventListener("submit", function (e) { e.preventDefault(); enregistrerVarianteRapide_(form, etat); });
+    return form;
+  }
+
+  function enregistrerVarianteRapide_(form, etat) {
+    var fiche = sellerState.ficheProduit;
+    if (!fiche) return;
+    var description = String(etat.description || "").trim();
+    var prix = Number(String(etat.prix || "").replace(",", "."));
+    var stock = Number(String(etat.stock === "" ? "0" : etat.stock).replace(",", "."));
+    var variantes = variantesDuProduitCourant();
+    var doublon = variantes.some(function (v) { return String(v.description || "").trim().toLowerCase() === description.toLowerCase(); });
+    var erreur = !description ? "Donnez un nom à la variante (taille, couleur, lieu…)."
+      : doublon ? "Une variante « " + description + " » existe déjà pour ce produit."
+      : (String(etat.prix || "").trim() === "" || isNaN(prix) || prix < 0) ? "Indiquez un prix (0 ou plus)."
+      : (isNaN(stock) || stock < 0 || Math.floor(stock) !== stock) ? "Le stock doit être un nombre entier, 0 ou plus."
+      : "";
+    var zoneErreur = form.querySelector(".seller-variante-rapide-erreur");
+    etat.erreur = erreur;
+    if (erreur) {
+      if (zoneErreur) zoneErreur.textContent = erreur;
+      var champ = form.querySelector('input[name="' + (!description || doublon ? "description" : (erreur.indexOf("prix") !== -1 ? "prix" : "stock")) + '"]');
+      if (champ) champ.focus();
+      return;
+    }
+    var modele = variantes[0] || {};
+    var axes = axesCommunsVariantes_(variantes);
+    var payload = {
+      id: "",
+      nom: fiche.nom,
+      categorie: fiche.categorie || modele.categorie || "",
+      description: description,
+      prix: prix,
+      stock: stock,
+      stockAlerte: modele.stockAlerte || 1,
+      statut: "Actif",
+      lieux: axes.lieux,
+      unites: axes.unites,
+      poids: modele.poids || "",
+      lien: ""
+    };
+    var bouton = form.querySelector('button[type="submit"]');
+    if (bouton) { bouton.disabled = true; bouton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Ajout en cours…'; }
+    google.script.run
+      .withSuccessHandler(function (dashboard) {
+        sellerState.ajoutVarianteRapide = null;
+        if (dashboard && dashboard.articles) {
+          appliquerDashboardApresVariante_(dashboard);
+          sellerState.commandes = dashboard.commandes || sellerState.commandes;
+        } else rendreFicheProduitVendeur();
+        afficherMessageVendeur("Variante « " + description + " » ajoutée à « " + fiche.nom + " ».", "success");
+      })
+      .withFailureHandler(function (error) {
+        etat.erreur = "Échec de l'ajout : " + getErrorMessage(error);
+        if (bouton) { bouton.disabled = false; bouton.innerHTML = '<i class="fa-solid fa-plus"></i> Ajouter la variante'; }
+        if (zoneErreur) zoneErreur.textContent = etat.erreur;
+      })
+      .saveVendorArticle(payload);
+  }
 
   function reapprovisionnerProduitUI() {
     var fiche = sellerState.ficheProduit;
