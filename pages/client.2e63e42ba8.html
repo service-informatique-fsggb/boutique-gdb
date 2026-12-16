@@ -7836,7 +7836,7 @@
             <label class="checkout-field"><span>Nom</span><input type="text" id="nom" placeholder="Nom" maxlength="50" autocomplete="family-name" onblur="mettreAJourNomFamille('nom')"></label>
             <label class="checkout-field"><span>Prénom</span><input type="text" id="prenom" placeholder="Prénom" maxlength="50" autocomplete="given-name" onblur="mettreAJourprenomfamille('prenom')"></label>
             <label class="checkout-field"><span>Adresse e-mail</span><input type="email" id="email" placeholder="Email" maxlength="100" autocomplete="email" onblur="validermail(this)"></label>
-            <label class="checkout-field"><span>Téléphone</span><input type="tel" id="telephone" placeholder="Téléphone" maxlength="14" inputmode="numeric" autocomplete="tel" pattern="\d{2}( \d{2}){4}" oninput="formaterNumero(this)"></label>
+            <label class="checkout-field"><span>Téléphone</span><input type="tel" id="telephone" placeholder="Téléphone" maxlength="20" inputmode="tel" autocomplete="tel" pattern="\d{2}( \d{2}){4}" oninput="formaterNumero(this)"></label>
           </div>
           <div class="checkout-grid checkout-address-fields" id="checkout-address-fields">
             <h4 class="checkout-subtitle">Adresse de livraison</h4>
@@ -8198,6 +8198,7 @@
     google.script.run
       .withSuccessHandler(function (account) {
         compteClientCache = account || null;
+        verifierCommandeEnAttente_(account);
       })
       .withFailureHandler(function (error) {
         // Session absente ou expiree (ex : connexion anterieure a l'arrivee
@@ -10021,6 +10022,7 @@
     majFilArianeVue([{ libelle: "Mon panier" }]);
     synchroniserPanierAvecCatalogue_();
     rendrePagePanier();
+    if (lireCommandeEnAttente_()) prechargerCompteClientEnArrierePlan(); // statut du paiement à jour
   }
 
   function ouvrirApercuPanier() {
@@ -10122,6 +10124,19 @@
     if (!panier.length) {
       html.push('<div class="cart-page-empty"><i class="fa-solid fa-basket-shopping"></i><h3>Votre panier est vide</h3><p>Ajoutez des produits depuis le catalogue pour commencer votre commande.</p><button type="button" onclick="fermerFenetrePanier()">Voir le catalogue</button></div>');
     } else {
+      var attente = lireCommandeEnAttente_();
+      if (attente) {
+        var lienValide = attente.redirectUrl && Date.now() - Number(attente.date || 0) < DUREE_LIEN_PAIEMENT_MS;
+        html.push('<div class="cart-page-changements cart-page-attente" role="status"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i><div>' +
+          '<strong>Commande ' + escapeHtml(attente.reference) + ' en attente de paiement</strong>' +
+          '<p>Ce panier a déjà servi à créer cette commande' + (attente.montant ? ' (' + formatPrix(attente.montant) + ' €)' : '') + '. ' +
+          (lienValide ? 'Vous pouvez reprendre le paiement là où vous l\'avez laissé.' : 'Si vous l\'avez payée, elle apparaîtra « Payée » dans votre compte d\'ici quelques minutes et ce panier sera vidé.') + '</p>' +
+          '<div class="cart-page-attente-actions">' +
+          (lienValide ? '<a class="alert-action-btn" href="' + escapeHtml(attente.redirectUrl) + '" target="_top" rel="noopener"><i class="fa-solid fa-credit-card"></i> Reprendre le paiement</a>' : '') +
+          '<button type="button" onclick="abandonnerCommandeEnAttente_()">J\'ai payé : vider le panier</button>' +
+          '<button type="button" onclick="ignorerCommandeEnAttente_()">Garder le panier pour une nouvelle commande</button>' +
+          '</div></div></div>');
+      }
       if (changementsPanier_.length) {
         html.push('<div class="cart-page-changements" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><div><strong>Votre panier a été mis à jour</strong><ul>' +
           changementsPanier_.map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join("") + '</ul></div></div>');
@@ -10456,6 +10471,7 @@
     google.script.run
       .withSuccessHandler(function (account) {
         compteClientCache = account || null;
+        verifierCommandeEnAttente_(account);
         rendreCompteClient(account || { email: email, commandes: [], lignes: [] });
       })
       .withFailureHandler(function (error) {
@@ -10651,7 +10667,7 @@
       '  <div class="checkout-grid account-settings-grid">',
       '    <input type="text" id="settings-nom" placeholder="Nom" maxlength="50" value="' + escapeHtml(enregistre.nom || "") + '">',
       '    <input type="text" id="settings-prenom" placeholder="Prénom" maxlength="50" value="' + escapeHtml(enregistre.prenom || "") + '">',
-      '    <input type="tel" id="settings-telephone" placeholder="Téléphone" maxlength="14" inputmode="numeric" oninput="formaterNumero(this)" value="' + escapeHtml(enregistre.telephone || "") + '">',
+      '    <input type="tel" id="settings-telephone" placeholder="Téléphone" maxlength="20" inputmode="tel" oninput="formaterNumero(this)" value="' + escapeHtml(enregistre.telephone || "") + '">',
       '    <input type="text" id="settings-adresse" placeholder="Nom et numéro de rue" maxlength="100" value="' + escapeHtml(enregistre.adresse || "") + '">',
       '    <input type="text" id="settings-ville" placeholder="Ville" maxlength="50" value="' + escapeHtml(enregistre.ville || "") + '">',
       '    <input type="text" id="settings-codePostal" placeholder="Code postal" maxlength="5" inputmode="numeric" oninput="formaterCodePostal(this)" value="' + escapeHtml(enregistre.codePostal || "") + '">',
@@ -11358,6 +11374,66 @@
     mettreAJourCompteurPanier();
   }
 
+  // C-44 : le panier n'est plus vidé dès que le lien HelloAsso est obtenu
+  // (un client qui abandonne le paiement perdait tout). On note la commande
+  // « en attente » ; le panier est vidé quand le compte la montre payée.
+  var COMMANDE_EN_ATTENTE_KEY = "boutiqueGdbCommandeEnAttente";
+  var DUREE_LIEN_PAIEMENT_MS = 40 * 60 * 1000; // lien HelloAsso encore utilisable
+  function lireCommandeEnAttente_() {
+    try {
+      var c = JSON.parse(localStorage.getItem(COMMANDE_EN_ATTENTE_KEY) || "null");
+      if (!c || !c.reference) return null;
+      if (Date.now() - Number(c.date || 0) > 7 * 24 * 3600 * 1000) { effacerCommandeEnAttente_(); return null; }
+      return c;
+    } catch (e) { return null; }
+  }
+  function enregistrerCommandeEnAttente_(response) {
+    try {
+      localStorage.setItem(COMMANDE_EN_ATTENTE_KEY, JSON.stringify({
+        reference: String(response.reference || ""), redirectUrl: String(response.redirectUrl || ""),
+        montant: String(response.montant || ""), date: Date.now()
+      }));
+    } catch (e) {}
+  }
+  function effacerCommandeEnAttente_() {
+    try { localStorage.removeItem(COMMANDE_EN_ATTENTE_KEY); } catch (e) {}
+  }
+  // Compare la commande en attente au compte (getCustomerAccount).
+  function verifierCommandeEnAttente_(account) {
+    var attente = lireCommandeEnAttente_();
+    if (!attente || !account || !account.commandes) return;
+    var commande = null;
+    account.commandes.some(function (c) {
+      var valeurs = Object.keys(c || {}).map(function (k) { return String(c[k]); });
+      if (String(c.Reference) === attente.reference || valeurs.indexOf(attente.reference) !== -1) { commande = { c: c, valeurs: valeurs }; return true; }
+      return false;
+    });
+    if (!commande) return;
+    if (commande.valeurs.indexOf("Paiement reçu") !== -1) {
+      effacerCommandeEnAttente_();
+      viderPanierStocke();
+      if (typeof afficherToast_ === "function") afficherToast_("Paiement de la commande " + attente.reference + " reçu, merci ! Votre panier a été vidé.");
+      var page = document.getElementById("cart-page");
+      if (page && page.classList.contains("is-open")) rendrePagePanier();
+    } else if (commande.valeurs.indexOf("Expiree") !== -1 || commande.valeurs.indexOf("Annulee") !== -1) {
+      effacerCommandeEnAttente_(); // paiement abandonné : le panier reste, le client peut recommander
+    }
+  }
+  function abandonnerCommandeEnAttente_() {
+    effacerCommandeEnAttente_();
+    viderPanierStocke();
+    rendrePagePanier();
+  }
+  function ignorerCommandeEnAttente_() {
+    effacerCommandeEnAttente_();
+    rendrePagePanier();
+  }
+  window.lireCommandeEnAttente_ = lireCommandeEnAttente_;
+  window.enregistrerCommandeEnAttente_ = enregistrerCommandeEnAttente_;
+  window.verifierCommandeEnAttente_ = verifierCommandeEnAttente_;
+  window.abandonnerCommandeEnAttente_ = abandonnerCommandeEnAttente_;
+  window.ignorerCommandeEnAttente_ = ignorerCommandeEnAttente_;
+
   function restaurerEmailVerifie() {
     try {
       var bootstrap = window.BOUTIQUE_BOOTSTRAP || {};
@@ -11916,19 +11992,29 @@
     if (valeur === null || valeur === undefined) return "";
     return String(valeur)
       .replace(/<[^>]*>?/g, "")                                  // balises HTML
+      .replace(/[‘’ʼ`´]/g, "'")                                  // apostrophes typographiques -> apostrophe simple (AVANT le filtre, sinon elles disparaissent : C-41)
       .replace(/[0-9]/g, "")                                     // chiffres refuses par HelloAsso
       .replace(/[^A-Za-zÀ-ÿ'\-\s]/g, "")                         // seuls lettres, apostrophe, tiret, espace
-      .replace(/[‘’ʼ]/g, "'")                     // apostrophes typographiques -> apostrophe simple
       .replace(/\s+/g, " ")                                      // espaces multiples
       .trim();
   }
   window.nettoyerTexteNom = nettoyerTexteNom;
+
+  // C-41 : les chiffres sont retires (refuses par HelloAsso) ; on le dit au
+  // lieu de les faire disparaitre sans explication (une fois par champ).
+  function signalerChiffresRetires_(input) {
+    if (!input || !/[0-9]/.test(String(input.value || ""))) return;
+    if (input.dataset && input.dataset.chiffresSignales === "1") return;
+    if (input.dataset) input.dataset.chiffresSignales = "1";
+    if (typeof afficherToast_ === "function") afficherToast_("Les chiffres ne sont pas acceptés dans les noms et prénoms (règle HelloAsso).");
+  }
 
   // Nom de famille et ville : majuscules, particules conservees en minuscules.
   function mettreAJourNomFamille(nom) {
     var input = (typeof nom === "string") ? document.getElementById(nom) : nom;
     if (!input) return "";
 
+    signalerChiffresRetires_(input);
     var valeur = nettoyerTexteNom(input.value);
     if (!valeur) {
       input.value = "";
@@ -11956,6 +12042,7 @@
     var input = (typeof prenom === "string") ? document.getElementById(prenom) : prenom;
     if (!input) return "";
 
+    signalerChiffresRetires_(input);
     var valeur = nettoyerTexteNom(input.value);
     if (!valeur) {
       input.value = "";
@@ -11991,9 +12078,19 @@
   }
 
   // Telephone : 10 chiffres max, groupes par deux (ex : 06 12 34 56 78).
+  // C-41 : un numero international francais (+33 6…, 0033 6…, 33 6… colle)
+  // est ramene au format national 06… au lieu d'etre tronque en « 33 61… ».
   function formaterNumero(input) {
     if (!input) return "";
-    var chiffres = String(input.value || "").replace(/\D/g, "").slice(0, 10);
+    var brut = String(input.value || "").trim();
+    var chiffres = brut.replace(/\D/g, "");
+    if (/^\+/.test(brut) || /^00/.test(chiffres)) {
+      chiffres = chiffres.replace(/^00/, "");
+      if (/^33/.test(chiffres)) chiffres = "0" + chiffres.slice(2).replace(/^0/, "");
+    } else if (/^33[1-9]\d{8}$/.test(chiffres)) {
+      chiffres = "0" + chiffres.slice(2);
+    }
+    chiffres = chiffres.slice(0, 10);
     input.value = chiffres.replace(/(\d{2})(?=\d)/g, "$1 ");
     return input.value;
   }
@@ -12029,7 +12126,10 @@
     if (v.length < 2) return "Le champ « " + libelle + " » doit contenir au moins 2 caractères.";
     if (!/[aeiouyàâäéèêëîïôöùûüAEIOUYÀÂÄÉÈÊËÎÏÔÖÙÛÜ]/.test(v)) return "Le champ « " + libelle + " » doit contenir au moins une voyelle.";
     if (/(.)\1\1/.test(v)) return "Le champ « " + libelle + " » contient trois caractères identiques consécutifs.";
-    if (/\b[A-Za-zÀ-ÿ]\b/.test(v.replace(/'/g, ""))) return "Le champ « " + libelle + " » contient un mot d'une seule lettre.";
+    // C-41 : \b ne connait pas les lettres accentuees (« Hélène » donnait
+    // « H », « l », « ne ») : on decoupe comme le serveur (validateHelloAssoName_).
+    var motsNom = v.replace(/['’]/g, "").split(/[\s\-]+/).filter(Boolean);
+    if (motsNom.some(function (mot) { return mot.length === 1; })) return "Le champ « " + libelle + " » contient un mot d'une seule lettre.";
     var interdits = ["test", "essai", "inconnu", "unknown", "anonyme", "anonymous", "firstname", "lastname", "prenom", "nom", "azerty", "qwerty"];
     if (interdits.indexOf(v.toLowerCase()) !== -1) return "Le champ « " + libelle + " » utilise un mot refusé par HelloAsso (« " + v + " »).";
     return "";
@@ -12356,6 +12456,24 @@ function ouvrirCheckoutWindow() {
     var input = document.getElementById(champ);
     if (input && !input.value && enregistre[champ]) input.value = enregistre[champ];
   });
+  // C-41 : à défaut (nouvel appareil, stockage vidé), on reprend les
+  // coordonnées de la dernière commande du compte connecté, seulement si
+  // elles sont cohérentes (code postal à 5 chiffres, nom accepté).
+  var derniere = (typeof compteClientCache !== "undefined" && compteClientCache && compteClientCache.email === getVerifiedEmail()
+    && compteClientCache.commandes && compteClientCache.commandes[0]) || null;
+  if (derniere && /^\d{5}$/.test(String(derniere.CodePostal || "").trim())
+    && typeof motifNomInvalide === "function" && !motifNomInvalide(derniere.Nom, "Nom")) {
+    var depuisCommande = { nom: derniere.Nom, prenom: derniere.Prenom, telephone: derniere.Telephone, adresse: derniere.Adresse, ville: derniere.Ville, codePostal: derniere.CodePostal };
+    Object.keys(depuisCommande).forEach(function (champ) {
+      var input = document.getElementById(champ);
+      var valeur = String(depuisCommande[champ] || "").trim();
+      if (!input || input.value || !valeur) return;
+      // La feuille peut avoir mangé le 0 initial (612345678).
+      if (champ === "telephone" && /^[1-9]\d{8}$/.test(valeur.replace(/\D/g, ""))) valeur = "0" + valeur.replace(/\D/g, "");
+      input.value = valeur;
+      if (champ === "telephone" && typeof formaterNumero === "function") formaterNumero(input);
+    });
+  }
 
   var emailInput = document.getElementById("email");
   if (emailInput) {
@@ -12668,7 +12786,8 @@ function demarrerPaiementCommande() {
       checkoutState.resultatPaiement = response;
 
       if (response && response.success && response.redirectUrl) {
-        viderPanierStocke();
+        // C-44 : panier conservé jusqu'à la confirmation du paiement.
+        enregistrerCommandeEnAttente_(response);
         afficherLienPaiement(response);
       } else if (response && response.success && response.virement && typeof pvAfficherCommandeVirement === "function") {
         // PREVERSION : commande d'unite payee par virement (pas de HelloAsso).
@@ -12702,8 +12821,8 @@ function afficherLienPaiement(response) {
     '<div class="checkout-payment-success">',
     '  <i class="fa-solid fa-circle-check"></i>',
     '  <h4>Votre commande est prête</h4>',
-    '  <p>Référence : <strong>' + escapeHtml(response.reference || "") + '</strong>' + (response.montant ? ' · Montant : <strong>' + escapeHtml(response.montant) + ' €</strong>' : '') + '</p>',
-    '  <p class="checkout-step-hint"><i class="fa-solid fa-circle-info"></i> Le mail de confirmation vous sera envoyé dès que le paiement sera confirmé par HelloAsso. Cliquez ci-dessous pour régler en toute sécurité.</p>',
+    '  <p>Référence : <strong>' + escapeHtml(response.reference || "") + '</strong>' + (response.montant ? ' · Montant : <strong>' + escapeHtml(formatPrix(response.montant)) + ' €</strong>' : '') + '</p>',
+    '  <p class="checkout-step-hint"><i class="fa-solid fa-circle-info"></i> Le mail de confirmation vous sera envoyé dès que le paiement sera confirmé par HelloAsso. Cliquez ci-dessous pour régler en toute sécurité. Votre panier est conservé jusqu\'à la confirmation du paiement.</p>',
     '  <a class="alert-action-btn" href="' + escapeHtml(response.redirectUrl) + '" target="_top" rel="noopener"><i class="fa-solid fa-credit-card"></i> Procéder au paiement sécurisé</a>',
     '</div>'
   ].join(""));
@@ -14019,8 +14138,44 @@ function afficherErreurPaiement(message) {
   }
 
   // Réponse « commande par virement » (appelée par SCRIPT_ClientAndCommande).
+  // C-47 : bouton « Copier » à côté des coordonnées du virement (IBAN,
+  // BIC, libellé, montant) : recopier un IBAN à la main est source d'erreurs.
+  function pvBoutonCopier_(valeur, libelle) {
+    var v = String(valeur || "").trim();
+    if (!v) return "";
+    return ' <button type="button" class="pv-copier" data-copier="' + escapeHtml(v) + '" aria-label="Copier ' + escapeHtml(libelle) + '" title="Copier ' + escapeHtml(libelle) + '"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copier</button>';
+  }
+  function pvCopierTexte_(texte, bouton) {
+    function ok() {
+      if (bouton) {
+        bouton.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Copié';
+        bouton.classList.add("is-copie");
+        setTimeout(function () { bouton.innerHTML = '<i class="fa-regular fa-copy" aria-hidden="true"></i> Copier'; bouton.classList.remove("is-copie"); }, 2000);
+      }
+    }
+    function secours() {
+      var zone = document.createElement("textarea");
+      zone.value = texte; zone.setAttribute("readonly", ""); zone.style.position = "fixed"; zone.style.opacity = "0";
+      document.body.appendChild(zone); zone.select();
+      var reussi = false;
+      try { reussi = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(zone);
+      if (reussi) ok(); else if (typeof afficherToast_ === "function") afficherToast_("Copie impossible : sélectionnez le texte et copiez-le à la main.");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texte).then(ok, secours);
+    else secours();
+  }
+  document.addEventListener("click", function (e) {
+    var bouton = e.target && e.target.closest ? e.target.closest(".pv-copier") : null;
+    if (!bouton) return;
+    e.preventDefault();
+    pvCopierTexte_(bouton.getAttribute("data-copier") || "", bouton);
+  });
+
   function pvAfficherCommandeVirement(response) {
     var i = response.instructions || {};
+    var montantTexte = String(response.montant || "").replace(".", ",");
+    var ibanAffiche = i.iban ? String(i.iban) : "";
     var noteCarte = document.getElementById("checkout-note-paiement");
     if (noteCarte) noteCarte.style.display = "none";
     var backButton = document.getElementById("checkout-payment-back");
@@ -14029,12 +14184,12 @@ function afficherErreurPaiement(message) {
       '<div class="checkout-payment-success pv-virement">',
       '  <i class="fa-solid fa-building-columns"></i>',
       '  <h4>' + (response.differe ? 'Commande enregistrée, à régler sous ' + escapeHtml(String(i.delaiJours || 15)) + ' jours' : 'Commande enregistrée, virement à effectuer') + '</h4>',
-      '  <p>Référence : <strong>' + escapeHtml(response.reference || "") + '</strong> · Montant : <strong>' + escapeHtml(String(response.montant || "").replace(".", ",")) + ' €</strong></p>',
+      '  <p>Référence : <strong>' + escapeHtml(response.reference || "") + '</strong> · Montant : <strong>' + escapeHtml(montantTexte) + ' €</strong>' + pvBoutonCopier_(montantTexte, "le montant") + '</p>',
       '  <dl class="pv-rib">',
       '    <dt>Bénéficiaire</dt><dd>' + escapeHtml(i.titulaire || "") + '</dd>',
-      response.ribParMail ? '    <dt>IBAN</dt><dd>envoyé par e-mail à ' + escapeHtml((infosClient && infosClient.email) || "votre adresse") + '</dd>' : '    <dt>IBAN</dt><dd>' + escapeHtml(i.iban || "à demander à la boutique (voir l'e-mail reçu)") + '</dd>',
-      i.bic ? '    <dt>BIC</dt><dd>' + escapeHtml(i.bic) + '</dd>' : '',
-      '    <dt>Libellé</dt><dd><strong>' + escapeHtml(i.libelle || response.reference || "") + '</strong></dd>',
+      response.ribParMail ? '    <dt>IBAN</dt><dd>envoyé par e-mail à ' + escapeHtml((infosClient && infosClient.email) || "votre adresse") + '</dd>' : '    <dt>IBAN</dt><dd>' + escapeHtml(ibanAffiche || "à demander à la boutique (voir l'e-mail reçu)") + (ibanAffiche ? pvBoutonCopier_(ibanAffiche.replace(/\s+/g, ""), "l'IBAN") : '') + '</dd>',
+      i.bic ? '    <dt>BIC</dt><dd>' + escapeHtml(i.bic) + pvBoutonCopier_(i.bic, "le BIC") + '</dd>' : '',
+      '    <dt>Libellé</dt><dd><strong>' + escapeHtml(i.libelle || response.reference || "") + '</strong>' + pvBoutonCopier_(i.libelle || response.reference, "le libellé") + '</dd>',
       '  </dl>',
       '  <p class="checkout-step-hint"><i class="fa-solid fa-circle-info"></i> ' + (response.emailEnvoye ? "Ces informations vous ont été envoyées par e-mail. " : "") +
         'La commande sera préparée dès réception du virement (délai indicatif : ' + escapeHtml(String(i.delaiJours || 15)) + ' jours). Suivez-la dans « Mon compte ».</p>',
@@ -16421,6 +16576,14 @@ function afficherErreurPaiement(message) {
     background: var(--shop-sand, #efe3c4); border: 1px solid var(--shop-gold, #c8a24a); border-radius: 10px; color: var(--shop-blue, #000761); font-size: 14px; }
   .cart-page-changements i { margin-top: 3px; color: var(--shop-gold, #c8a24a); }
   .cart-page-changements ul { margin: 4px 0 0; padding-left: 18px; }
+  .cart-page-attente p { margin: 4px 0 8px; }
+  .cart-page-attente-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .cart-page-attente-actions button { padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(0,0,0,.18); background: #fff; color: inherit; font: inherit; font-size: .9em; cursor: pointer; }
+  .cart-page-attente-actions .alert-action-btn { margin: 0; display: inline-flex; gap: 6px; align-items: center; padding: 7px 14px; border-radius: 8px; background: var(--shop-navy, #0b1260); color: #fff; font-weight: 600; font-size: .9em; text-decoration: none; }
+  .cart-page-attente-actions .alert-action-btn i { color: inherit; margin: 0; }
+  .pv-copier { margin-left: 8px; padding: 2px 9px; border-radius: 6px; border: 1px solid rgba(0,0,0,.2); background: #fff; color: inherit; font: inherit; font-size: .8em; cursor: pointer; vertical-align: middle; white-space: nowrap; }
+  .pv-copier:hover { background: #f4f1e8; }
+  .pv-copier.is-copie { border-color: #2e7d32; color: #2e7d32; }
 </style>
 
   <script>
