@@ -8058,6 +8058,12 @@
     var accueilDejaVu = false;
     var accueilEmpreinte = String((parametresBoutique.accueilTitre || '') + '|' + (parametresBoutique.accueilMessage || '')).length + ':' + String(parametresBoutique.accueilMessage || '').slice(0, 24);
     try { var vu = localStorage.getItem(CLE_ACCUEIL_VU); accueilDejaVu = vu === '1' ? /^Bienvenue sur la boutique réservée/.test(parametresBoutique.accueilMessage || 'Bienvenue sur la boutique réservée') : vu === accueilEmpreinte; } catch (e) { /* stockage indisponible */ }
+    // Reglage vendeur (16/12/2026) : bouton « Tutoriel » masque tant que la
+    // video n'est pas prete (il menait a « Ce tutoriel n'est pas encore disponible »).
+    if (parametresBoutique.tutorielClient === false) {
+      var boutonTuto = document.getElementById('tuto-open-button');
+      if (boutonTuto) boutonTuto.style.display = 'none';
+    }
     // Reglage administrateur : taille de la barre de navigation (base 22 px).
     if (Number(parametresBoutique.barreNavigationPx)) document.documentElement.style.setProperty('--zoom-barre-nav', String(Number(parametresBoutique.barreNavigationPx) / 22));
     // Boutique fermee par l'administrateur : bandeau permanent, prioritaire.
@@ -8914,8 +8920,27 @@
   }
 
   function filtrerArticles() {
+    revenirAuCatalogueSiRecherche_();
     persistShopFilters();
     filtrerArticlesDepuis("categorie-select", "search-bar");
+  }
+
+  // Taper dans la barre de recherche depuis une autre vue (Connexion, Mon
+  // compte, Mon panier, uniforme) ramene au catalogue, ou s'affichent les
+  // resultats : sinon la vue restait par-dessus et la recherche semblait sans
+  // effet (C-05, plan de test du 15/12/2026). La fenetre de commande n'est
+  // jamais fermee ainsi, pour ne pas perdre une saisie en cours.
+  function revenirAuCatalogueSiRecherche_() {
+    var champ = document.getElementById("search-bar");
+    if (!champ || !String(champ.value || "").trim()) return;
+    var ouverte = function (id) { var el = document.getElementById(id); return !!(el && el.classList.contains("is-open")); };
+    if (ouverte("checkout-window")) return;
+    var uniforme = document.querySelector(".pv-uniforme-carte");
+    var vueOuverte = ouverte("account-panel") || ouverte("cart-page") || ouverte("product-modal") ||
+      !!(uniforme && uniforme.closest(".shop-full-window.is-open"));
+    if (!vueOuverte) return;
+    ouvrirVueClient("");     // ferme compte, panier, fiche et uniforme (fermerAutresVues_)
+    majFilArianeVue([]);
   }
 
   // Remet tous les filtres (recherche, rayon, lieu, unité, prix) à leur état
@@ -9002,8 +9027,10 @@
       return motsTexte.some(function (motTexte) {
         // 2. Pluriel/singulier.
         if (singulier(motTexte) === motSing) return true;
-        // 3. Petite faute de frappe (mots assez longs uniquement).
-        if (motRequete.length >= 5 && presqueEgaux(motRequete, motTexte)) return true;
+        // 3. Petite faute de frappe (mots assez longs uniquement), y compris
+        // sur la forme au singulier : « ecuson » (une lettre manquante) doit
+        // trouver « écussons » (C-04, plan de test du 15/12/2026).
+        if (motRequete.length >= 5 && (presqueEgaux(motRequete, motTexte) || presqueEgaux(motSing, singulier(motTexte)))) return true;
         return false;
       });
     });
@@ -9376,6 +9403,7 @@
   // la fiche ET à chaque changement de Groupe ou d'Unité.
   function rafraichirSelectionFiche_() {
     if (!articleCourant) return;
+    if (ficheStructureGroupeUnite && (!ficheFiltreGroupe || !ficheFiltreUnite)) { afficherFicheAChoisir_(); return; }
     var fiche = getOptionsFichePourArticle(articleCourant, ficheFiltresOverride_());
     var options = fiche.options;
     optionCourante = fiche.parDefaut;
@@ -9403,10 +9431,105 @@
 
     if (optionCourante) select.value = String(optionCourante.ID);
     if (optionField) optionField.style.display = hasMultipleMeaningfulOptions(options) ? "grid" : "none";
+    majLibelleChoixFiche_(optionField, getOptions(articleCourant));
     rendreOptionFiche();
     rendreGalerieProduit();
     majAvisSelectionFiche_();
   }
+
+  // Nom du choix au-dessus de la liste (C-08, 16/12/2026) : celui choisi par
+  // le vendeur (LibelleOption, reglages du produit), sinon « Taille » quand
+  // toutes les variantes ressemblent a des tailles (58, 13 / 14 ans,
+  // Taille 96 / M, XL...), sinon « Option ». Seul le texte avant la liste
+  // change : le <select> et l'avis de selection restent en place.
+  function libelleChoixArticle_(article, options) {
+    var choisi = String((article && article.LibelleOption) || "").trim();
+    if (choisi) return choisi;
+    var descriptions = (options || []).map(getOptionDescription).filter(function (d) {
+      return d && d !== "Sélectionner une option";
+    });
+    var ressembleTaille = function (d) {
+      return /^\s*(taille\b|t\.?\s*\d|\d{1,3}(\s*(\/|-|à)\s*\d{1,3})?\s*(ans|cm|mois)?\s*$|\d{1,3}\s*(ans|cm)\b|(x{0,3}s|s|m|l|x{1,3}l)\s*$)/i.test(d);
+    };
+    return descriptions.length && descriptions.every(ressembleTaille) ? "Taille" : "Option";
+  }
+
+  function majLibelleChoixFiche_(champ, options) {
+    if (!champ) return;
+    var texte = libelleChoixArticle_(articleCourant, options);
+    var noeud = Array.prototype.find.call(champ.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+    if (noeud) noeud.textContent = texte + " ";
+    else champ.insertBefore(document.createTextNode(texte + " "), champ.firstChild);
+  }
+
+  // Fiche a groupe/unite (bandes) tant que le client n'a pas choisi les deux :
+  // image generale du produit, fourchette de prix, invite claire, et rien
+  // d'achetable (aucune variante n'est encore designee). 16/12/2026.
+  function afficherFicheAChoisir_() {
+    var options = getOptions(articleCourant).filter(function (o) { return getOptionDescription(o) !== "Sélectionner une option"; });
+    optionCourante = null;
+    var select = document.getElementById("product-option-select");
+    if (select) select.innerHTML = "";
+    var champOption = document.getElementById("product-option-field");
+    if (champOption) champOption.style.display = "none";
+    document.getElementById("product-price").textContent = getPriceLabel(options);
+    document.getElementById("product-stock").textContent = ficheFiltreGroupe
+      ? "Choisissez maintenant votre unité pour voir votre bande."
+      : "Choisissez votre groupe puis votre unité pour voir votre bande.";
+    var image = articleCourant.ImageGenerale || articleCourant.LienImage || (options[0] && getOptionImage(options[0])) || "";
+    var principale = document.getElementById("product-main-image");
+    if (principale) {
+      chargerImageProgressive(principale, image, 900);
+      principale.alt = articleCourant.Nom || "";
+      principale.classList.remove("is-rupture");
+    }
+    var galerie = document.getElementById("product-thumbnails");
+    if (galerie) galerie.innerHTML = "";
+    var badge = document.getElementById("product-badge");
+    if (badge) badge.hidden = true;
+    var quantite = document.getElementById("product-quantity");
+    if (quantite) { quantite.value = "1"; quantite.disabled = true; var champQ = quantite.closest(".product-field"); if (champQ) champQ.hidden = false; }
+    document.querySelectorAll("#product-modal .quantity-stepper button").forEach(function (b) { b.disabled = true; });
+    ["product-total", "product-rupture", "product-interesse-button"].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
+    var note = document.getElementById("product-quantity-note");
+    if (note) note.textContent = "";
+    var lienPartenaire = document.getElementById("pv-lien-partenaire");
+    if (lienPartenaire) lienPartenaire.remove();
+    var ajout = document.getElementById("product-add-button");
+    if (ajout) { ajout.hidden = false; ajout.disabled = true; }
+    var avis = document.getElementById("product-option-avis");
+    if (avis) avis.hidden = true;
+    var texteProduit = String(articleCourant.DescriptionGenerale || "").trim();
+    var bloc = document.getElementById("product-description");
+    var general = document.getElementById("product-description-generale");
+    var propre = document.getElementById("product-commentaire-client");
+    if (general) { general.textContent = texteProduit; general.hidden = !texteProduit; }
+    if (propre) { propre.textContent = ""; propre.hidden = true; }
+    if (bloc) bloc.hidden = !texteProduit;
+    ["product-rating", "product-reviews"].forEach(function (id) { var el = document.getElementById(id); if (el) el.hidden = true; });
+    mettreAJourBoutonFavori();
+  }
+
+  // Ouvre directement une variante precise (lien partage ?produit=ID) : sur
+  // une fiche a groupe/unite, son groupe et son unite sont choisis d'office.
+  function selectionnerVarianteFiche_(option) {
+    if (!articleCourant || !option) return;
+    if (ficheStructureGroupeUnite) {
+      var lieu = splitStructuredValues(option.Lieux)[0], unite = splitStructuredValues(option.Unites)[0];
+      if (lieu && ficheStructureGroupeUnite.lieux.indexOf(lieu) !== -1) ficheFiltreGroupe = lieu;
+      if (unite) ficheFiltreUnite = unite;
+      rendreFiltreFicheGroupeUnite_();
+      rafraichirSelectionFiche_();
+    }
+    optionCourante = option;
+    var select = document.getElementById("product-option-select");
+    if (select) select.value = String(option.ID);
+    rendreOptionFiche();
+    rendreGalerieProduit();
+    majAvisSelectionFiche_();
+    majFilArianeProduit();
+  }
+  window.selectionnerVarianteFiche_ = selectionnerVarianteFiche_;
 
   // ----- Filtre Groupe / Unité local à la fiche produit -----
   // Pour un article dont (quasi) toutes les variantes portent à la fois un
@@ -9480,20 +9603,18 @@
     // s'en charge déjà.
     ficheStructureGroupeUnite = filtresCatalogueActifs ? null : detecterGroupeUniteArticle_(getOptions(article));
     if (ficheStructureGroupeUnite) {
-      if (!ficheFiltreGroupe || ficheStructureGroupeUnite.lieux.indexOf(ficheFiltreGroupe) === -1) {
-        // Par défaut, un groupe/unité dont la variante est EN STOCK plutôt que
-        // le premier de la liste au hasard (qui peut tomber sur une rupture) :
-        // une première ouverture doit si possible montrer un article achetable.
-        var premiereEnStock = getOptions(article).find(function (option) {
-          var lieux = splitStructuredValues(option.Lieux), unites = splitStructuredValues(option.Unites);
-          return lieux.length && unites.length && stockAchetable_(option) > 0;
-        });
-        ficheFiltreGroupe = premiereEnStock ? splitStructuredValues(premiereEnStock.Lieux)[0] : ficheStructureGroupeUnite.lieux[0];
-        ficheFiltreUnite = premiereEnStock ? splitStructuredValues(premiereEnStock.Unites)[0] : null;
+      // 16/12/2026 (plan de test, « fiche des bandes ») : plus de groupe
+      // impose par defaut. Avant, un visiteur arrivait sur le premier groupe
+      // en stock (Brignoles / Scouts) : une bande qui n'etait pas la sienne.
+      // Il choisit maintenant son groupe puis son unite ; un choix deja fait
+      // sur une autre fiche reste repris s'il vaut aussi pour cet article.
+      if (ficheFiltreGroupe && ficheStructureGroupeUnite.lieux.indexOf(ficheFiltreGroupe) === -1) {
+        ficheFiltreGroupe = null;
+        ficheFiltreUnite = null;
       }
-      var unitesDisponibles = ficheStructureGroupeUnite.unitesParLieu[ficheFiltreGroupe] || [];
+      var unitesDisponibles = ficheFiltreGroupe ? (ficheStructureGroupeUnite.unitesParLieu[ficheFiltreGroupe] || []) : [];
       if (!ficheFiltreUnite || unitesDisponibles.indexOf(ficheFiltreUnite) === -1) {
-        ficheFiltreUnite = unitesDisponibles[0] || null;
+        ficheFiltreUnite = unitesDisponibles.length === 1 ? unitesDisponibles[0] : null;
       }
     } else {
       ficheFiltreGroupe = null;
@@ -9508,14 +9629,16 @@
     var s = ficheStructureGroupeUnite;
     if (!s) { hote.hidden = true; hote.innerHTML = ""; return; }
     hote.hidden = false;
-    var unites = s.unitesParLieu[ficheFiltreGroupe] || [];
+    var unites = ficheFiltreGroupe ? (s.unitesParLieu[ficheFiltreGroupe] || []) : [];
     hote.innerHTML =
       '<label class="product-field">Groupe<select id="product-filtre-groupe" class="product-option-select" onchange="changerFiltreFicheGroupe()">' +
+      '<option value=""' + (ficheFiltreGroupe ? "" : " selected") + '>Choisir…</option>' +
       s.lieux.map(function (l) {
         return '<option value="' + escapeHtml(l) + '"' + (l === ficheFiltreGroupe ? " selected" : "") + '>' + escapeHtml(s.libelleLieu[l] || l) + '</option>';
       }).join("") +
       '</select></label>' +
-      '<label class="product-field">Unité<select id="product-filtre-unite" class="product-option-select" onchange="changerFiltreFicheUnite()">' +
+      '<label class="product-field">Unité<select id="product-filtre-unite" class="product-option-select" onchange="changerFiltreFicheUnite()"' + (ficheFiltreGroupe ? "" : " disabled") + '>' +
+      '<option value=""' + (ficheFiltreUnite ? "" : " selected") + '>' + (ficheFiltreGroupe ? "Choisir…" : "—") + '</option>' +
       unites.map(function (u) {
         return '<option value="' + escapeHtml(u) + '"' + (u === ficheFiltreUnite ? " selected" : "") + '>' + escapeHtml(s.libelleUnite[u] || u) + '</option>';
       }).join("") +
@@ -9525,9 +9648,10 @@
   function changerFiltreFicheGroupe() {
     var champ = document.getElementById("product-filtre-groupe");
     if (!champ || !ficheStructureGroupeUnite) return;
-    ficheFiltreGroupe = champ.value;
-    var unitesDisponibles = ficheStructureGroupeUnite.unitesParLieu[ficheFiltreGroupe] || [];
-    ficheFiltreUnite = unitesDisponibles[0] || null;
+    ficheFiltreGroupe = champ.value || null;
+    var unitesDisponibles = ficheFiltreGroupe ? (ficheStructureGroupeUnite.unitesParLieu[ficheFiltreGroupe] || []) : [];
+    // Une seule unite dans ce groupe : choisie d'office ; sinon le client choisit.
+    ficheFiltreUnite = unitesDisponibles.length === 1 ? unitesDisponibles[0] : null;
     rendreFiltreFicheGroupeUnite_();
     rafraichirSelectionFiche_();
     majFilArianeProduit();
@@ -9536,7 +9660,7 @@
   function changerFiltreFicheUnite() {
     var champ = document.getElementById("product-filtre-unite");
     if (!champ) return;
-    ficheFiltreUnite = champ.value;
+    ficheFiltreUnite = champ.value || null;
     rafraichirSelectionFiche_();
     majFilArianeProduit();
   }
@@ -9581,7 +9705,7 @@
     majQuantiteProduit_();
 
     document.getElementById("product-price").textContent = formatPrix(optionCourante.Prix) + " €";
-    document.getElementById("product-stock").textContent = getOptionStock(optionCourante) > 0 ? getOptionStock(optionCourante) + " en stock" : (stock > 0 ? "Sur commande" : "Rupture de stock – bientôt disponible");
+    document.getElementById("product-stock").textContent = libelleStockFiche_(getOptionStock(optionCourante), stock);
     chargerImageProgressive(document.getElementById("product-main-image"), getOptionImage(optionCourante) || "", 900);
     document.getElementById("product-main-image").alt = articleCourant.Nom + " - " + getOptionDescription(optionCourante);
     var badge = document.getElementById("product-badge");
@@ -9610,6 +9734,17 @@
     if (commentaireClient) { commentaireClient.textContent = texteVariante; commentaireClient.hidden = !texteVariante; }
     if (blocDescription) blocDescription.hidden = !texteProduit && !texteVariante;
   }
+
+  // Stock montre au client (C-08, 16/12/2026) : « En stock » sans chiffre
+  // exact au-dela de 10 (le stock de la boutique n'a pas a etre public), le
+  // chiffre seulement quand il en reste peu. La limite reelle reste appliquee
+  // par le champ quantite (« Maximum disponible : N »).
+  var SEUIL_STOCK_AFFICHE = 10;
+  function libelleStockFiche_(stockReel, stockAchetable) {
+    if (stockReel > 0) return stockReel < SEUIL_STOCK_AFFICHE ? "Plus que " + stockReel + " en stock" : "En stock";
+    return stockAchetable > 0 ? "Sur commande" : "Rupture de stock – bientôt disponible";
+  }
+  window.libelleStockFiche_ = libelleStockFiche_;
 
   // Affiche la note moyenne et les derniers avis pour l'option actuellement
   // sélectionnée (les avis sont enregistrés par article/option acheté, voir
@@ -9664,6 +9799,9 @@
     var q = Math.max(1, parseInt(input.value, 10) || 1);
     var max = Math.max(1, parseInt(input.max, 10) || 1);
     if (q > max) { q = max; input.value = String(q); }
+    // Quantite 0 ou negative : ramenee a 1 (le champ vide reste permis le
+    // temps de la saisie). Auparavant « 0 » restait affiche (C-09).
+    if (String(input.value).trim() !== "" && !(parseInt(input.value, 10) >= 1)) input.value = String(q);
     var boutons = document.querySelectorAll("#product-modal .quantity-stepper button");
     if (boutons[0]) boutons[0].disabled = q <= 1;
     if (boutons[1]) { boutons[1].disabled = q >= max; boutons[1].title = q >= max ? "Stock maximum atteint (" + max + ")" : "Ajouter une unité"; }
@@ -9727,6 +9865,7 @@
           rendreOptionFiche();
           rendreGalerieProduit();
           majAvisSelectionFiche_();
+          majFilArianeProduit();   // le fil suit la variante choisie par vignette (C-09)
         });
         gallery.appendChild(button);
       });
@@ -14956,7 +15095,7 @@ function afficherErreurPaiement(message) {
       hote.querySelector(".pv-panneau-photo").hidden = !photo;
       if (photo) hote.querySelector(".pv-panneau-photo img").src = changerTailleImageDrive(photo, 400);
       hote.querySelector("[data-pv-prix]").textContent = formatPrix(option.Prix) + " €";
-      hote.querySelector("[data-pv-stock]").textContent = stock > 0 ? stock + " en stock" : (achetable > 0 ? "Sur commande" : "Indisponible");
+      hote.querySelector("[data-pv-stock]").textContent = typeof window.libelleStockFiche_ === "function" ? window.libelleStockFiche_(stock, achetable) : (stock > 0 ? stock + " en stock" : (achetable > 0 ? "Sur commande" : "Indisponible"));
       if (qte) { qte.disabled = false; qte.max = String(Math.max(1, achetable)); qte.value = "1"; }
       if (ajouter) { ajouter.disabled = achetable <= 0; ajouter.title = ""; }
       if (note) note.textContent = "";
@@ -16654,7 +16793,9 @@ function afficherErreurPaiement(message) {
         if (!opt) continue;
         window.setTimeout(function (a, o) {
           ouvrirFicheProduit(a);
-          if (getOptions(a).indexOf(o) !== -1) { optionCourante = o; var s = document.getElementById("product-option-select"); if (s) s.value = String(o.ID); rendreOptionFiche(); rendreGalerieProduit(); }
+          if (getOptions(a).indexOf(o) === -1) return;
+          if (typeof window.selectionnerVarianteFiche_ === "function") { window.selectionnerVarianteFiche_(o); return; }
+          optionCourante = o; var s = document.getElementById("product-option-select"); if (s) s.value = String(o.ID); rendreOptionFiche(); rendreGalerieProduit();
         }.bind(null, articles[i], opt), 350);
         return;
       }

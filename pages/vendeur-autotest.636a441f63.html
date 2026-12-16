@@ -14156,6 +14156,11 @@
             <textarea id="produit-commun-description" rows="4" maxlength="2000" placeholder="Présentation de l'article, matière, conseils de port…"></textarea>
             <span class="seller-field-hint">Affichée sur la fiche du client pour toutes les variantes qui n'ont pas leur propre description (onglet « Variantes et stock », détails de la variante). Changer l'une ne modifie jamais l'autre.</span>
           </label>
+          <label class="seller-field-wide">Nom du choix (au-dessus de la liste des variantes, côté client)
+            <input id="produit-commun-libelle-option" type="text" maxlength="40" list="liste-libelles-option" autocomplete="off" placeholder="Automatique : « Taille » pour des tailles, sinon « Option »">
+            <datalist id="liste-libelles-option"><option value="Taille"><option value="Province"><option value="Couleur"><option value="Modèle"><option value="Groupe et unité"><option value="Édition"></datalist>
+            <span class="seller-field-hint">Ex. « Province » pour les écussons, « Couleur » pour les loups. Vide = choisi automatiquement.</span>
+          </label>
           <label class="seller-field-wide">Dossier des images dans le Drive
             <input id="produit-commun-dossier-images" type="text" list="liste-dossiers-images" autocomplete="off" placeholder="Automatique : un dossier au nom du produit">
             <datalist id="liste-dossiers-images"></datalist>
@@ -24770,6 +24775,9 @@
       // Description du PRODUIT : lue sur la 1re variante qui en porte une.
       var porteuseDescription = variantes.find(function (v) { return v.descriptionGenerale; }) || modele;
       setValueIfExists("produit-commun-description", porteuseDescription.descriptionGenerale || "");
+      // Nom du choix montre au client (vide = automatique : Taille / Option).
+      var porteuseLibelle = variantes.find(function (v) { return v.libelleOption; }) || modele;
+      setValueIfExists("produit-commun-libelle-option", porteuseLibelle.libelleOption || "");
       // Dossier des images dans le Drive (vide = automatique, au nom du produit).
       var porteuseDossier = variantes.find(function (v) { return v.dossierImages; }) || modele;
       setValueIfExists("produit-commun-dossier-images", porteuseDossier.dossierImages || "");
@@ -25424,6 +25432,7 @@
       nom: (document.getElementById("produit-commun-nom") || {}).value || "",
       categorie: (document.getElementById("produit-commun-rayons") || {}).value || "",
       descriptionGenerale: (document.getElementById("produit-commun-description") || {}).value || "",
+      libelleOption: (document.getElementById("produit-commun-libelle-option") || {}).value || "",
       etiquette: (document.getElementById("produit-commun-etiquette") || {}).value || "",
       etiquetteExpiration: (document.getElementById("produit-commun-etiquette-expiration") || {}).value || "",
       dossierImages: (document.getElementById("produit-commun-dossier-images") || {}).value || ""
