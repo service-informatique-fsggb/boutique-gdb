@@ -7809,7 +7809,7 @@
           <h3>Choisissez votre mode de livraison</h3>
           <div class="checkout-delivery-options">
             <label class="checkout-delivery-option">
-              <input type="radio" name="livraison" value="standard" checked>
+              <input type="radio" name="livraison" value="standard">
               <span class="checkout-delivery-copy"><strong>Livraison standard</strong><small>Colis La Poste à votre adresse, en 3 à 5 jours ouvrés</small></span>
               <span class="checkout-delivery-price" id="standard-price-label">Frais à confirmer</span>
             </label>
@@ -10154,7 +10154,7 @@
         );
       });
       html.push('</div>');
-      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">Retrait sur place : sans frais. Livraison standard et Point Mondial Relay : frais indiqués à l\'étape suivante.</small>' + avisMontantMinimum_(total) + '</div><button type="button" onclick="ouvrirCheckoutWindow()"><i class="fa-solid fa-lock"></i> Finaliser la commande</button></footer>');
+      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">Retrait sur place : sans frais. Livraison standard et Point Mondial Relay : frais indiqués à l\'étape suivante.</small>' + avisMontantMinimum_(total) + '</div>' + boutonFinaliserPanier_() + '</footer>');
     }
     html.push('  </div></div>');
     cartPage.innerHTML = html.join("");
@@ -10163,6 +10163,16 @@
   // R-12 (C-51) : HelloAsso refuse un paiement par carte sous 1,00 € ; on le
   // dit dès le panier au lieu d'un message brut à l'étape 4. Pas de blocage :
   // des frais de livraison ou un paiement par virement (unités) peuvent suffire.
+  // R-09 (C-34) : boutique fermée -> le panier reste utilisable, mais
+  // « Finaliser » est remplacé par le message de fermeture.
+  function boutonFinaliserPanier_() {
+    var p = (window.BOUTIQUE_BOOTSTRAP && window.BOUTIQUE_BOOTSTRAP.parametres) || {};
+    if (p.boutiqueOuverte === false) {
+      return '<div class="cart-page-fermee" role="status"><button type="button" disabled><i class="fa-solid fa-store-slash"></i> Boutique fermée</button><small>' + escapeHtml(p.messageFermeture || "La boutique est momentanément fermée aux commandes.") + ' Votre panier est conservé.</small></div>';
+    }
+    return '<button type="button" onclick="ouvrirCheckoutWindow()"><i class="fa-solid fa-lock"></i> Finaliser la commande</button>';
+  }
+
   function avisMontantMinimum_(total) {
     if (!(Number(total) > 0 && Number(total) < 1)) return "";
     return '<small class="cart-page-minimum" role="note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Le paiement par carte demande au moins 1,00 € (règle HelloAsso). Ajoutez un article, ou choisissez une livraison payante à l\'étape suivante.</small>';
@@ -12462,6 +12472,13 @@ function retournerAuPanierDepuisCheckout() {
 }
 
 function ouvrirCheckoutWindow() {
+  // R-09 (C-34) : boutique fermée -> on le dit AVANT les 4 étapes, au lieu de
+  // laisser remplir tout le formulaire pour bloquer au bouton « Payer ».
+  var parametresFermeture = (window.BOUTIQUE_BOOTSTRAP && window.BOUTIQUE_BOOTSTRAP.parametres) || {};
+  if (parametresFermeture.boutiqueOuverte === false) {
+    showAlert("Boutique fermée", (parametresFermeture.messageFermeture || "La boutique est momentanément fermée aux commandes.") + "\nVotre panier est conservé : vous pourrez commander dès la réouverture.");
+    return;
+  }
   // Prix et stock relus juste avant la commande (C-33) : en cas de
   // changement, retour au panier qui les affiche, au lieu de payer un
   // montant different de celui annonce.
@@ -12722,6 +12739,11 @@ function rendreRecapitulatifCommande() {
   }, 0);
   var fraisLivraison = Number(infosLivraison.fraisEstimes || 0);
   var total = sousTotal + fraisLivraison;
+  // R-13 (C-52) : avoir du client déduit comme le fera le serveur
+  // (initierPaiementCommande) : jamais au point de descendre sous 1,00 €.
+  var soldeAvoir = (typeof compteClientCache !== "undefined" && compteClientCache && compteClientCache.email === getVerifiedEmail()) ? Number(compteClientCache.avoir) || 0 : 0;
+  var avoirDeduit = (soldeAvoir > 0 && total > 1) ? Math.round(Math.min(soldeAvoir, total - 1) * 100) / 100 : 0;
+  var totalAPayer = Math.round((total - avoirDeduit) * 100) / 100;
 
   var lignesArticles = (panier || []).map(function (article) {
     return '<div class="checkout-recap-line">'
@@ -12730,8 +12752,19 @@ function rendreRecapitulatifCommande() {
       + '</div>';
   }).join("");
 
-  var ligneFraisLivraison = fraisLivraison > 0
-    ? '<div class="checkout-recap-line"><span>Frais de livraison estimés (Mondial Relay)</span><strong>' + formatPrix(fraisLivraison) + ' €</strong></div>'
+  // R-11 (C-43) : une ligne de livraison TOUJOURS présente, qui distingue
+  // « gratuite » de « pas encore connue » (avant : rien quand les frais valaient 0).
+  var typeLivraison = infosLivraison.type || "standard";
+  var libelleLivraison, montantLivraison, noteLivraison = "";
+  if (infosLivraison.offerte) { libelleLivraison = "Livraison offerte par la Fédération"; montantLivraison = "Gratuite"; }
+  else if (typeLivraison === "retrait") { libelleLivraison = "Retrait sur place"; montantLivraison = "Gratuit"; }
+  else if (typeLivraison === "envoi-groupe") { libelleLivraison = "Livraison avec la revue Toujours"; montantLivraison = "Gratuite"; }
+  else if (fraisLivraison > 0) { libelleLivraison = typeLivraison === "mondialrelay" ? "Livraison estimée (Mondial Relay)" : "Livraison"; montantLivraison = formatPrix(fraisLivraison) + " €"; }
+  else { libelleLivraison = "Livraison"; montantLivraison = "À confirmer"; noteLivraison = "Les frais d'envoi ne sont pas compris dans ce total : la boutique vous les indiquera avant l'expédition."; }
+  var ligneFraisLivraison = '<div class="checkout-recap-line"><span>' + escapeHtml(libelleLivraison) + '</span><strong>' + escapeHtml(montantLivraison) + '</strong></div>'
+    + (noteLivraison ? '<p class="checkout-recap-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> ' + escapeHtml(noteLivraison) + '</p>' : '');
+  var ligneAvoir = avoirDeduit > 0
+    ? '<div class="checkout-recap-line checkout-recap-avoir"><span>Avoir déduit <small>(solde : ' + formatPrix(soldeAvoir) + ' €)</small></span><strong>− ' + formatPrix(avoirDeduit) + ' €</strong></div>'
     : '';
 
   var adresseLigne;
@@ -12748,7 +12781,8 @@ function rendreRecapitulatifCommande() {
     '  <div class="checkout-recap-heading"><h4><i class="fa-solid fa-basket-shopping"></i> Articles</h4></div>',
     lignesArticles || '<p>Panier vide.</p>',
     ligneFraisLivraison,
-    '  <div class="checkout-recap-line checkout-recap-total"><span>Total</span><strong>' + formatPrix(total) + ' €</strong></div>',
+    ligneAvoir,
+    '  <div class="checkout-recap-line checkout-recap-total"><span>' + (avoirDeduit > 0 ? 'Total à payer' : 'Total') + '</span><strong>' + formatPrix(totalAPayer) + ' €</strong></div>',
     '</section>',
     '<section class="checkout-recap-section">',
     '  <div class="checkout-recap-heading"><h4><i class="fa-solid fa-truck-fast"></i> Livraison</h4><button type="button" class="checkout-recap-edit" onclick="allerAEtapeCheckout(1)">Modifier</button></div>',
@@ -14121,8 +14155,8 @@ function afficherErreurPaiement(message) {
       if (!libre) { r.checked = false; if (r.disabled === false) r.dataset.pvMasque = "1"; }
       else if (!premier) premier = r;
     });
-    var coche = document.querySelector('input[name="livraison"]:checked');
-    if ((!coche || coche.dataset.pvMasque) && premier) premier.checked = true;
+    // R-10 (C-40) : plus aucun mode coché d'office, le client choisit lui-même
+    // (seul un choix devenu impossible est décoché, ci-dessus).
   }
 
   function pvInstallerTunnel_() {
@@ -14143,6 +14177,7 @@ function afficherErreurPaiement(message) {
         infosLivraison.fraisEstimes = 0;
         infosLivraison.libelle = String(infosLivraison.libelle || "").replace(/\s*\(frais de livraison estim[^)]*\)\s*$/i, "");
       }
+      infosLivraison.offerte = Boolean(offerte);
       recapOrigine.apply(this, arguments);
       var hote = document.getElementById("checkout-recap");
       if (!hote) return;
@@ -15678,7 +15713,12 @@ function afficherErreurPaiement(message) {
     var envoi = (window.BOUTIQUE_BOOTSTRAP.preversion || {}).envoiGroupe;
     var liste = document.querySelector(".checkout-delivery-options");
     if (!liste || !envoi) return;
-    var limite = envoi.limite ? new Date(envoi.limite + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "";
+    // R-10 (C-40) : date limite dépassée -> l'option n'est plus proposée.
+    if (envoi.limite) {
+      var finEnvoi = new Date(envoi.limite + "T23:59:59");
+      if (!isNaN(finEnvoi.getTime()) && finEnvoi.getTime() < Date.now()) return;
+    }
+    var limite = envoi.limite ? new Date(envoi.limite + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
     var label = document.createElement("label");
     label.className = "checkout-delivery-option";
     label.innerHTML = '<input type="radio" name="livraison" value="envoi-groupe">' +
@@ -15686,7 +15726,6 @@ function afficherErreurPaiement(message) {
       '<small>Livraison groupée, sans frais' + (limite ? ' · <span class="pv-prochain-envoi">commandez avant le ' + escapeHtml(limite) + '</span>' : '') + '</small></span>' +
       '<span class="checkout-delivery-price is-gold">Gratuit</span>';
     liste.insertBefore(label, liste.firstChild);
-    label.querySelector("input").checked = true;
   }
 
   // ---------------------------------------------------------------------------
@@ -16620,6 +16659,12 @@ function afficherErreurPaiement(message) {
   .cart-page-changements i { margin-top: 3px; color: var(--shop-gold, #c8a24a); }
   .cart-page-changements ul { margin: 4px 0 0; padding-left: 18px; }
   .cart-page-attente p { margin: 4px 0 8px; }
+  .cart-page-fermee { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 280px; text-align: right; }
+  .cart-page-fermee button[disabled] { opacity: .6; cursor: not-allowed; }
+  .cart-page-fermee small { font-size: .82em; color: #6b4e00; line-height: 1.35; }
+  .checkout-recap-note { display: flex; gap: 6px; margin: 2px 0 8px; padding: 6px 9px; border-radius: 8px; background: #fdf3dc; color: #6b4e00; font-size: .82em; line-height: 1.35; }
+  .checkout-recap-note i { margin-top: 2px; }
+  .checkout-recap-avoir strong { color: #2e7d32; }
   button.account-pay-button { font: inherit; font-size: 12px; font-weight: bold; cursor: pointer; color: var(--shop-white, #fff); background: var(--shop-blue, #000761); border-color: var(--shop-blue, #000761); }
   button.account-pay-button:disabled { opacity: .7; cursor: wait; }
   .cart-page-minimum { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #fdf3dc; color: #6b4e00; font-size: .85em; line-height: 1.35; }
