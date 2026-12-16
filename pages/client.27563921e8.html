@@ -7156,7 +7156,10 @@
 
   .cart-page-line {
     display: grid;
-    grid-template-columns: 82px minmax(0, 1fr) 105px auto auto;
+    /* Colonnes fixes pour le total et la corbeille : avec « auto », la
+       colonne Quantite se decalait d'une ligne a l'autre selon la longueur
+       du total (C-31, 16/12/2026). */
+    grid-template-columns: 82px minmax(0, 1fr) 105px 92px 44px;
     gap: 16px;
     align-items: center;
     padding: 14px;
@@ -7201,6 +7204,7 @@
   .cart-page-line-total {
     white-space: nowrap;
     font-size: 17px;
+    text-align: right;
   }
 
   .cart-page-summary {
@@ -7225,6 +7229,7 @@
 
   .cart-page-summary > button,
   .cart-page-empty button {
+    white-space: nowrap;   /* « Finaliser la commande » sur une seule ligne (C-31) */
     min-height: 45px;
     padding: 0 18px;
     color: var(--shop-white);
@@ -9601,7 +9606,16 @@
     // à la connexion) a sa propre sélection : on ne la double pas avec un
     // second filtre local, la logique existante (groupes.correspondent/autres)
     // s'en charge déjà.
-    ficheStructureGroupeUnite = filtresCatalogueActifs ? null : detecterGroupeUniteArticle_(getOptions(article));
+    // Chef de GROUPE (un seul groupe filtre, aucune unite, C-23 16/12/2026) :
+    // les listes Groupe / Unite de la fiche restent proposees, avec SON
+    // groupe deja choisi ; il ne reste qu'a choisir l'unite. Avant, la fiche
+    // prenait d'office la premiere bande du groupe (parfois a l'ancien format).
+    var groupeSeul = filtresCatalogue.lieux.length === 1 && !filtresCatalogue.unites.length ? filtresCatalogue.lieux[0] : null;
+    ficheStructureGroupeUnite = (filtresCatalogueActifs && !groupeSeul) ? null : detecterGroupeUniteArticle_(getOptions(article));
+    if (ficheStructureGroupeUnite && groupeSeul) {
+      if (ficheStructureGroupeUnite.lieux.indexOf(groupeSeul) === -1) ficheStructureGroupeUnite = null;   // article sans variante pour ce groupe : comportement habituel
+      else if (ficheFiltreGroupe !== groupeSeul) { ficheFiltreGroupe = groupeSeul; ficheFiltreUnite = null; }
+    }
     if (ficheStructureGroupeUnite) {
       // 16/12/2026 (plan de test, « fiche des bandes ») : plus de groupe
       // impose par defaut. Avant, un visiteur arrivait sur le premier groupe
@@ -9700,7 +9714,8 @@
     var stock = stockAchetable_(optionCourante);
     var quantityInput = document.getElementById("product-quantity");
     quantityInput.value = "1";
-    quantityInput.max = String(Math.max(1, stock));
+    var maxCommande = quantiteMaxParArticle_();
+    quantityInput.max = String(Math.max(1, maxCommande > 0 ? Math.min(stock, maxCommande) : stock));
     quantityInput.disabled = stock <= 0;
     majQuantiteProduit_();
 
@@ -9806,7 +9821,10 @@
     if (boutons[0]) boutons[0].disabled = q <= 1;
     if (boutons[1]) { boutons[1].disabled = q >= max; boutons[1].title = q >= max ? "Stock maximum atteint (" + max + ")" : "Ajouter une unité"; }
     var note = document.getElementById("product-quantity-note");
-    if (note) note.textContent = q >= max && max > 0 && optionCourante && stockAchetable_(optionCourante) > 0 ? "Maximum disponible : " + max : "";
+    var limiteCommande = quantiteMaxParArticle_();
+    var parLimite = limiteCommande > 0 && max === limiteCommande && optionCourante && stockAchetable_(optionCourante) > limiteCommande;
+    if (note) note.textContent = q >= max && max > 0 && optionCourante && stockAchetable_(optionCourante) > 0
+      ? (parLimite ? "Limité à " + max + " par article et par commande" : "Maximum disponible : " + max) : "";
     var total = document.getElementById("product-total");
     if (total) {
       total.hidden = !(q > 1 && optionCourante);
@@ -9907,29 +9925,86 @@
     ouvrirApercuPanier();
   }
 
+  // Quantite maximale par article et par commande, reglee par le vendeur
+  // (0 = pas de limite). Appliquee des la fiche et dans le panier (C-35,
+  // 16/12/2026) : auparavant, seul le serveur refusait, apres les 3 etapes.
+  function quantiteMaxParArticle_() {
+    return Math.max(0, Number((((window.BOUTIQUE_BOOTSTRAP || {}).parametres) || {}).quantiteMaxParArticle) || 0);
+  }
+  function plafondQuantitePanier_(ligne) {
+    var plafond = Math.max(1, Number(ligne && ligne.QuantiteDisponible) || 1);
+    var max = quantiteMaxParArticle_();
+    return max > 0 ? Math.min(plafond, max) : plafond;
+  }
+
   function ajouterAuPanier(articleID, articleNom, articlePrix, quantiteDisponible, description, quantite, image, poids) {
     var quantityToAdd = Math.max(1, parseInt(quantite, 10) || 1);
     var existing = panier.find(function (article) {
       return String(article.ID) === String(articleID);
     });
 
+    var voulu;
     if (existing) {
-      existing.Quantite = Math.min(existing.QuantiteDisponible, Number(existing.Quantite || 0) + quantityToAdd);
+      voulu = Number(existing.Quantite || 0) + quantityToAdd;
+      existing.Quantite = Math.min(plafondQuantitePanier_(existing), voulu);
     } else {
-      panier.push({
+      var ligne = {
         ID: articleID,
         Nom: articleNom,
         Prix: Number(articlePrix || 0),
-        Quantite: Math.min(quantityToAdd, quantiteDisponible),
+        Quantite: quantityToAdd,
         QuantiteDisponible: Number(quantiteDisponible || 0),
         Description: description || "",
         Image: image || "",
         Poids: Number(poids || 0)
-      });
+      };
+      voulu = quantityToAdd;
+      ligne.Quantite = Math.min(quantityToAdd, plafondQuantitePanier_(ligne));
+      existing = ligne;
+      panier.push(ligne);
+    }
+    var max = quantiteMaxParArticle_();
+    if (max > 0 && voulu > max && existing.Quantite === max && typeof afficherToast_ === "function") {
+      afficherToast_("Limité à " + max + " exemplaire" + (max > 1 ? "s" : "") + " par article et par commande.");
     }
     enregistrerPanierDansStockage();
     mettreAJourCompteurPanier();
   }
+
+  // Le panier garde le prix et le stock du moment de l'ajout : ils sont
+  // relus dans le catalogue actuel a l'ouverture du panier et avant la
+  // commande (C-33, 16/12/2026), et chaque changement est signale. Sinon le
+  // serveur facturait le nouveau prix sans que le client le voie.
+  var changementsPanier_ = [];
+  function synchroniserPanierAvecCatalogue_() {
+    if (!articles || !articles.length || !panier.length) return [];
+    var parId = {};
+    articles.forEach(function (article) { getOptions(article).forEach(function (o) { parId[String(o.ID)] = o; }); });
+    var changements = [];
+    panier = panier.filter(function (ligne) {
+      var option = parId[String(ligne.ID)];
+      var libelle = ligne.Nom + (ligne.Description ? " (" + ligne.Description + ")" : "");
+      if (!option) { changements.push("« " + libelle + " » n'est plus en vente : retiré du panier."); return false; }
+      var prix = Number(option.Prix || 0);
+      if (Math.abs(prix - Number(ligne.Prix || 0)) > 0.004) {
+        changements.push("Le prix de « " + libelle + " » est passé de " + formatPrix(ligne.Prix) + " € à " + formatPrix(prix) + " €.");
+        ligne.Prix = prix;
+      }
+      ligne.QuantiteDisponible = stockAchetable_(option);
+      if (ligne.QuantiteDisponible <= 0) { changements.push("« " + libelle + " » est en rupture de stock : retiré du panier."); return false; }
+      var plafond = plafondQuantitePanier_(ligne);
+      if (Number(ligne.Quantite) > plafond) {
+        changements.push("« " + libelle + " » : quantité ramenée de " + ligne.Quantite + " à " + plafond + ".");
+        ligne.Quantite = plafond;
+      }
+      return true;
+    });
+    if (changements.length) { enregistrerPanierDansStockage(); mettreAJourCompteurPanier(); }
+    changementsPanier_ = changements;
+    return changements;
+  }
+  window.synchroniserPanierAvecCatalogue_ = synchroniserPanierAvecCatalogue_;
+  window.quantiteMaxParArticle_ = quantiteMaxParArticle_;
 
   /* La fenêtre panier complète remplace le tiroir : le tiroir est conservé uniquement comme aperçu après ajout. */
   function ouvrirPanier() {
@@ -9944,6 +10019,7 @@
     cartPage.classList.add("is-open");
     cartPage.setAttribute("aria-hidden", "false");
     majFilArianeVue([{ libelle: "Mon panier" }]);
+    synchroniserPanierAvecCatalogue_();
     rendrePagePanier();
   }
 
@@ -10046,14 +10122,18 @@
     if (!panier.length) {
       html.push('<div class="cart-page-empty"><i class="fa-solid fa-basket-shopping"></i><h3>Votre panier est vide</h3><p>Ajoutez des produits depuis le catalogue pour commencer votre commande.</p><button type="button" onclick="fermerFenetrePanier()">Voir le catalogue</button></div>');
     } else {
+      if (changementsPanier_.length) {
+        html.push('<div class="cart-page-changements" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><div><strong>Votre panier a été mis à jour</strong><ul>' +
+          changementsPanier_.map(function (t) { return '<li>' + escapeHtml(t) + '</li>'; }).join("") + '</ul></div></div>');
+      }
       html.push('<div class="cart-page-lines">');
       panier.forEach(function (article, index) {
         html.push(
           '<article class="cart-page-line">' +
           '<img loading="lazy" decoding="async" src="' + escapeHtml(article.Image || "") + '" alt="">' +
           '<div class="cart-page-line-info"><strong>' + escapeHtml(article.Nom) + '</strong><span>' + escapeHtml(article.Description || "") + '</span><small>' + formatPrix(article.Prix) + ' € / unité</small></div>' +
-          '<label class="cart-page-quantity">Quantité<input type="number" min="1" max="' + escapeHtml(article.QuantiteDisponible) + '" value="' + escapeHtml(article.Quantite) + '" onchange="modifierPrix(' + index + ', this.value)"></label>' +
-          '<strong class="cart-page-line-total">' + formatPrix(article.Prix * article.Quantite) + ' €</strong>' +
+          '<label class="cart-page-quantity">Quantité<input type="number" min="1" max="' + escapeHtml(plafondQuantitePanier_(article)) + '" value="' + escapeHtml(article.Quantite) + '" onchange="modifierPrix(' + index + ', this.value, this)"></label>' +
+          '<strong class="cart-page-line-total" data-ligne-total="' + index + '">' + formatPrix(article.Prix * article.Quantite) + ' €</strong>' +
           '<button class="cart-page-remove" type="button" onclick="supprimerArticle(' + index + ')" aria-label="Retirer ' + escapeHtml(article.Nom) + '"><i class="fa-solid fa-trash"></i></button>' +
           '</article>'
         );
@@ -10065,14 +10145,30 @@
     cartPage.innerHTML = html.join("");
   }
 
-  function modifierPrix(index, nouvelleQuantite) {
+  function modifierPrix(index, nouvelleQuantite, champ) {
     var article = panier[index];
     if (!article) return;
     var quantite = Math.max(1, parseInt(nouvelleQuantite, 10) || 1);
-    article.Quantite = Math.min(quantite, Number(article.QuantiteDisponible || 1));
+    article.Quantite = Math.min(quantite, plafondQuantitePanier_(article));
     enregistrerPanierDansStockage();
-    rendrePanier();
     mettreAJourCompteurPanier();
+    var page = document.getElementById("cart-page");
+    if (champ && page && page.contains(champ)) {
+      // Mise a jour SUR PLACE (C-31, 16/12/2026) : la quantite affichee est
+      // ramenee au maximum, la ligne et le total sont recalcules, sans
+      // reconstruire la page. La reconstruction pendant la perte de focus
+      // (quantite tapee puis clic sur une corbeille) levait une erreur et
+      // avalait le clic.
+      champ.value = String(article.Quantite);
+      champ.title = quantite > article.Quantite ? "Maximum disponible : " + article.Quantite : "";
+      var totalLigne = page.querySelector('[data-ligne-total="' + index + '"]');
+      if (totalLigne) totalLigne.textContent = formatPrix(article.Prix * article.Quantite) + " €";
+      var totalCommande = page.querySelector(".cart-page-summary strong");
+      if (totalCommande) totalCommande.textContent = formatPrix(getTotalPanier()) + " €";
+      if (quantite > article.Quantite && typeof afficherToast_ === "function") afficherToast_("Quantité ramenée à " + article.Quantite + " (maximum disponible).");
+      return;
+    }
+    rendrePanier();
   }
 
   function supprimerArticle(index) {
@@ -12223,6 +12319,13 @@ function retournerAuPanierDepuisCheckout() {
 }
 
 function ouvrirCheckoutWindow() {
+  // Prix et stock relus juste avant la commande (C-33) : en cas de
+  // changement, retour au panier qui les affiche, au lieu de payer un
+  // montant different de celui annonce.
+  if (typeof window.synchroniserPanierAvecCatalogue_ === "function" && window.synchroniserPanierAvecCatalogue_().length) {
+    ouvrirPanier();
+    return;
+  }
   if (!panier.length) {
     showAlert("Panier vide", "Ajoutez au moins un article avant de finaliser la commande.");
     return;
@@ -13687,10 +13790,48 @@ function afficherErreurPaiement(message) {
         pvClient.profil = profil || null;
         if (profil && profil.virement && pvClient.pourUnite) pvClient.paiement = "virement";
         pvAfficherPuceProfil_();
+        try { pvFiltrerSurProfilReferent_(profil); } catch (e) { /* sans filtre automatique */ }
         if (profil && profil.surCommande) pvChargerCatalogueSurCommande_();
       })
       .withFailureHandler(function () { pvClient.profil = null; })
       .getProfilAcheteurPv(email, session, pvClient.urlPv);
+  }
+
+  // Libelles lisibles du groupe et de l'unite du referent (C-25, 16/12/2026) :
+  // « Toulouse · Routiers » et non les valeurs brutes « toulouse · routiers ».
+  function pvLibelleTaxo_(axe, valeur) {
+    var v = String(valeur || "").trim();
+    if (!v) return "";
+    var taxo = ((window.BOUTIQUE_BOOTSTRAP || {}).taxonomie || {})[axe] || [];
+    var trouve = taxo.filter(function (t) { return String(t.valeur).toLowerCase() === v.toLowerCase() || String(t.libelle).toLowerCase() === v.toLowerCase(); })[0];
+    return trouve ? (trouve.libelle || trouve.valeur) : v.charAt(0).toUpperCase() + v.slice(1);
+  }
+  function pvLibelleProfil_(p) {
+    if (!p) return "";
+    return [pvLibelleTaxo_("lieux", p.lieu), pvLibelleTaxo_("unites", p.unite)].filter(Boolean).join(" · ");
+  }
+
+  // Referent sans profil d'annuaire ni choix enregistre (ex. assistant avec
+  // une adresse personnelle) : son groupe et son unite filtrent le catalogue,
+  // comme pour un chef connu de l'annuaire (C-25, 16/12/2026).
+  function pvFiltrerSurProfilReferent_(p) {
+    if (!p || p.role !== "referent" || (!p.lieu && !p.unite)) return;
+    try {
+      if (localStorage.getItem("boutiqueGdbDisableAutoFilters") === "true") return;
+      if (localStorage.getItem("boutiqueGdbProfilChoisi_v1")) return;
+    } catch (e) { /* stockage indisponible : on filtre quand meme */ }
+    if (getCasesCocheesFiltre("lieu-checkboxes").length || getCasesCocheesFiltre("unite-checkboxes").length) return;
+    var valeurTaxo = function (axe, v) {
+      var taxo = ((window.BOUTIQUE_BOOTSTRAP || {}).taxonomie || {})[axe] || [];
+      var t = taxo.filter(function (x) { return String(x.valeur).toLowerCase() === String(v).toLowerCase() || String(x.libelle).toLowerCase() === String(v).toLowerCase(); })[0];
+      return t ? t.valeur : "";
+    };
+    var lieu = valeurTaxo("lieux", p.lieu), unite = valeurTaxo("unites", p.unite);
+    if (!lieu && !unite) return;
+    if (lieu) cocherCaseFiltre("lieu-checkboxes", lieu, true);
+    if (unite) cocherCaseFiltre("unite-checkboxes", unite, true);
+    if (typeof pvSyncFiltresVisuels_ === "function") pvSyncFiltresVisuels_();
+    filtrerArticles();
   }
 
   function pvAfficherPuceProfil_() {
@@ -13705,7 +13846,7 @@ function afficherErreurPaiement(message) {
     puce.className = "pv-puce-profil";
     puce.title = p.libelleRole + (p.surCommande ? " (commande possible au-delà du stock)" : "");
     puce.innerHTML = '<i class="fa-solid ' + (p.role === "tete" ? "fa-crown" : "fa-people-group") + '"></i><span>' +
-      escapeHtml([p.lieu, p.unite].filter(Boolean).join(" · ") || p.libelleRole) + '</span>';
+      escapeHtml(p.role === "tete" ? "Fédération" : (pvLibelleProfil_(p) || p.libelleRole)) + '</span>';
     hote.insertBefore(puce, hote.firstChild);
   }
 
@@ -13736,11 +13877,11 @@ function afficherErreurPaiement(message) {
   // ---------------------------------------------------------------------------
   function pvBlocCommandePour_() {
     var p = pvClient.profil;
-    var unite = escapeHtml([p.lieu, p.unite].filter(Boolean).join(" · ") || "mon unité");
+    var unite = escapeHtml(pvLibelleProfil_(p) || "mon unité");
     return '<section class="pv-commande-pour" aria-label="Commande pour">' +
       '<h4><i class="fa-solid fa-people-group"></i> Cette commande est pour</h4>' +
       '<label class="pv-choix"><input type="radio" name="pv-pour" value="unite"' + (pvClient.pourUnite ? " checked" : "") + '>' +
-      '<span><strong>' + (p.role === "tete" ? "La Fédération : " : "Mon unité : ") + unite + '</strong><small>' + escapeHtml(p.libelleRole) +
+      '<span><strong>' + (p.role === "tete" ? "La Fédération (équipe nationale)" : "Mon unité : " + unite) + '</strong><small>' + escapeHtml(p.libelleRole) +
       (p.livraisonOfferte ? " · livraison offerte par la Fédération" : "") + (p.virement ? " · virement possible" : "") + '</small></span></label>' +
       '<label class="pv-choix"><input type="radio" name="pv-pour" value="moi"' + (pvClient.pourUnite ? "" : " checked") + '>' +
       '<span><strong>Moi, à titre personnel</strong><small>Paiement en ligne, conditions habituelles</small></span></label>' +
@@ -13846,7 +13987,7 @@ function afficherErreurPaiement(message) {
       if (pvCommandeUniteActive_()) {
         var p = pvClient.profil;
         hote.insertAdjacentHTML("afterbegin", '<section class="checkout-recap-section pv-recap-unite"><div class="checkout-recap-heading"><h4><i class="fa-solid fa-people-group"></i> Commande pour</h4><button type="button" class="checkout-recap-edit" onclick="allerAEtapeCheckout(1)">Modifier</button></div><p>' +
-          escapeHtml((p.role === "tete" ? "Fédération : " : "Unité : ") + [p.lieu, p.unite].filter(Boolean).join(" · ")) +
+          escapeHtml(p.role === "tete" ? "Fédération (équipe nationale)" : "Unité : " + pvLibelleProfil_(p)) +
           (offerte ? '<br><span class="pv-offert"><i class="fa-solid fa-gift"></i> Livraison offerte par la Fédération</span>' : '') + '</p></section>');
       }
       hote.insertAdjacentHTML("beforeend", pvBlocPaiement_());
@@ -15096,7 +15237,8 @@ function afficherErreurPaiement(message) {
       if (photo) hote.querySelector(".pv-panneau-photo img").src = changerTailleImageDrive(photo, 400);
       hote.querySelector("[data-pv-prix]").textContent = formatPrix(option.Prix) + " €";
       hote.querySelector("[data-pv-stock]").textContent = typeof window.libelleStockFiche_ === "function" ? window.libelleStockFiche_(stock, achetable) : (stock > 0 ? stock + " en stock" : (achetable > 0 ? "Sur commande" : "Indisponible"));
-      if (qte) { qte.disabled = false; qte.max = String(Math.max(1, achetable)); qte.value = "1"; }
+      var maxCommande = typeof window.quantiteMaxParArticle_ === "function" ? window.quantiteMaxParArticle_() : 0;   // C-35
+      if (qte) { qte.disabled = false; qte.max = String(Math.max(1, maxCommande > 0 ? Math.min(achetable, maxCommande) : achetable)); qte.value = "1"; }
       if (ajouter) { ajouter.disabled = achetable <= 0; ajouter.title = ""; }
       if (note) note.textContent = "";
     }
@@ -16158,6 +16300,7 @@ function afficherErreurPaiement(message) {
   .profil-carte { width: min(460px, 100%); max-height: calc(100vh - 32px); overflow: auto; box-sizing: border-box; padding: 20px 22px; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px rgba(0, 7, 61, .35); border-top: 3px solid var(--shop-gold, #c8a24a); display: grid; gap: 14px; }
   .profil-carte h2 { margin: 0; color: var(--shop-blue, #000761); font-size: 22px; font-weight: normal; }
   .profil-aide { margin: 0; color: #4a4e75; font-size: 13px; line-height: 1.45; }
+  .profil-erreur { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fdecec; color: #9b1c1c; font-size: 13px; }
   .profil-champ { display: grid; gap: 6px; color: var(--shop-blue, #000761); font-size: 14px; font-weight: bold; }
   .profil-champ select { min-height: 42px; padding: 0 10px; border: 1px solid var(--shop-line, #d9dbea); border-radius: 10px; background: #fff; color: #2b2d4a; font: inherit; font-weight: normal; }
   .profil-puces { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -16272,6 +16415,12 @@ function afficherErreurPaiement(message) {
     .product-thumbnails:not(:has(.product-thumbs-titre)) { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 4px; scrollbar-width: thin; }
     .product-thumbnails:not(:has(.product-thumbs-titre)) > .product-thumbnail { flex: 0 0 52px; scroll-snap-align: start; }
   }
+
+  /* Panier : changements de prix ou de stock depuis l'ajout (C-33, 16/12/2026). */
+  .cart-page-changements { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 14px; padding: 12px 14px;
+    background: var(--shop-sand, #efe3c4); border: 1px solid var(--shop-gold, #c8a24a); border-radius: 10px; color: var(--shop-blue, #000761); font-size: 14px; }
+  .cart-page-changements i { margin-top: 3px; color: var(--shop-gold, #c8a24a); }
+  .cart-page-changements ul { margin: 4px 0 0; padding-left: 18px; }
 </style>
 
   <script>
@@ -16572,7 +16721,17 @@ function afficherErreurPaiement(message) {
       var imagePrincipale = document.getElementById("product-main-image");
       if (imagePrincipale) imagePrincipale.classList.toggle("is-rupture", epuise);
       var qte = document.getElementById("product-quantity"), champ = qte && qte.closest(".product-field");
-      if (champ) champ.hidden = epuise;
+      // Article epuise (C-12, 16/12/2026) : la quantite reste visible et
+      // devient « Quantite souhaitee », envoyee avec « Ça m'intéresse » pour
+      // que la boutique sache combien en racheter.
+      var libelleQte = document.getElementById("product-quantity-label");
+      if (libelleQte) libelleQte.textContent = epuise ? "Quantité souhaitée" : "Quantité";
+      if (champ) champ.hidden = false;
+      if (qte && epuise) {
+        qte.disabled = false; qte.max = "999";
+        champ.querySelectorAll(".quantity-stepper button").forEach(function (b) { b.disabled = false; });
+        if (typeof majQuantiteProduit_ === "function") majQuantiteProduit_();
+      }
       var tot = document.getElementById("product-total"); if (tot && epuise) tot.hidden = true;
       var ajout = document.getElementById("product-add-button"); if (ajout && epuise) ajout.hidden = true;
       var msg = document.getElementById("product-rupture"); if (msg) msg.hidden = !epuise;
@@ -16598,13 +16757,13 @@ function afficherErreurPaiement(message) {
       google.script.run
         .withSuccessHandler(function (res) {
           noterDemande_(id); majBoutonInteresse_();
-          afficherToast_(res && res.disponible ? "Bonne nouvelle : cet article vient d'être réapprovisionné." : "Merci ! La boutique est prévenue que cet article vous intéresse.");
+          afficherToast_(res && res.disponible ? "Bonne nouvelle : cet article vient d'être réapprovisionné." : (res && res.quantite > 1 ? "Merci ! La boutique est prévenue que vous en souhaitez " + res.quantite + "." : "Merci ! La boutique est prévenue que cet article vous intéresse."));
         })
         .withFailureHandler(function (e) {
           if (b) b.disabled = false;
           afficherToast_("Demande non envoyée : " + String((e && e.message) || "réessayez dans un instant").replace(/^Error:\s*/, ""));
         })
-        .demanderReapprovisionnement(getVerifiedEmail(), getSessionClient(), id);
+        .demanderReapprovisionnement(getVerifiedEmail(), getSessionClient(), id, Math.max(1, parseInt((document.getElementById("product-quantity") || {}).value, 10) || 1));
     };
 
     // ---- Groupe et unité de la personne ---------------------------------------------
@@ -16621,7 +16780,15 @@ function afficherErreurPaiement(message) {
         return { valeur: i.value, libelle: court, complet: sous && sous.textContent.trim() ? court + " · " + sous.textContent.replace(/\s+/g, " ").trim() : court };
       });
     }
-    function libelleDe_(id, valeur) { var r = casesFiltre_(id).filter(function (x) { return x.valeur === valeur; })[0]; return r ? r.libelle : valeur; }
+    // Choix « Équipe nationale » (C-24, 16/12/2026) : propose UNIQUEMENT aux
+    // membres de l'equipe nationale (referent « tete de chaine »). Il ne
+    // coche aucun groupe : catalogue complet, sans filtre.
+    var VALEUR_EQUIPE_NATIONALE = "equipe-nationale";
+    function estEquipeNationale_() { return !!(window.pvClient && pvClient.profil && pvClient.profil.role === "tete"); }
+    function libelleDe_(id, valeur) {
+      if (id === "lieu-checkboxes" && valeur === VALEUR_EQUIPE_NATIONALE) return "Équipe nationale";
+      var r = casesFiltre_(id).filter(function (x) { return x.valeur === valeur; })[0]; return r ? r.libelle : valeur;
+    }
     window.profilChoisiResume_ = function () {
       var c = lireChoix_(); if (!c) return "";
       var m = [];
@@ -16666,6 +16833,7 @@ function afficherErreurPaiement(message) {
         '<h2 id="profil-titre">Votre groupe et votre unité</h2>' +
         '<p class="profil-aide">Pour vous montrer d\'abord les articles qui vous concernent. Vous pouvez le changer à tout moment dans « Mon compte ».</p>' +
         '<label class="profil-champ">Groupe<select id="profil-lieu"><option value="">— Choisir —</option>' +
+        (estEquipeNationale_() || etat.lieu === VALEUR_EQUIPE_NATIONALE ? '<option value="' + VALEUR_EQUIPE_NATIONALE + '">Équipe nationale (Fédération)</option>' : '') +
         lieux.map(function (x) { return '<option value="' + escapeHtml(x.valeur) + '">' + escapeHtml(x.complet) + '</option>'; }).join("") + '</select></label>' +
         '<div class="profil-champ" role="group" aria-labelledby="profil-unite-l"><span id="profil-unite-l">Unité</span><div class="profil-puces" id="profil-unites">' +
         unites.map(function (x) { return '<button type="button" class="profil-puce" data-v="' + escapeHtml(x.valeur) + '" aria-pressed="false">' + escapeHtml(x.libelle) + '</button>'; }).join("") +
@@ -16674,6 +16842,7 @@ function afficherErreurPaiement(message) {
         '<p class="profil-aide">Plusieurs enfants, plusieurs unités ? Cochez aussi celles-ci.</p>' +
         '<div class="profil-puces" id="profil-unites-sup">' + unites.map(function (x) { return '<button type="button" class="profil-puce" data-v="' + escapeHtml(x.valeur) + '" aria-pressed="false">' + escapeHtml(x.libelle) + '</button>'; }).join("") + '</div>' +
         '<div class="profil-puces" id="profil-lieux-sup">' + lieux.map(function (x) { return '<button type="button" class="profil-puce" data-v="' + escapeHtml(x.valeur) + '" aria-pressed="false">' + escapeHtml(x.libelle) + '</button>'; }).join("") + '</div></details>' +
+        '<p class="profil-erreur" role="alert" hidden></p>' +
         '<div class="profil-actions"><button type="button" class="profil-valider">Valider</button><button type="button" class="profil-plus-tard">' + (premiere ? "Plus tard" : "Annuler") + '</button></div></div>';
       document.body.appendChild(voile);
       var carte = voile.querySelector(".profil-carte"), selLieu = voile.querySelector("#profil-lieu");
@@ -16709,6 +16878,13 @@ function afficherErreurPaiement(message) {
       voile.addEventListener("click", function (e) { if (e.target === voile) { if (premiere) memoriserRefus_(); fermer(); } });
       carte.querySelector(".profil-plus-tard").addEventListener("click", function () { if (premiere) memoriserRefus_(); fermer(); });
       carte.querySelector(".profil-valider").addEventListener("click", function () {
+        // Rien de choisi : on le dit, au lieu d'enregistrer un choix vide (C-24).
+        if (!etat.lieu && !etat.unite && !etat.lieuxSup.length && !etat.unitesSup.length) {
+          var erreur = carte.querySelector(".profil-erreur");
+          if (erreur) { erreur.textContent = "Choisissez au moins votre groupe ou votre unité, ou cliquez « " + (premiere ? "Plus tard" : "Annuler") + " »."; erreur.hidden = false; }
+          selLieu.focus();
+          return;
+        }
         var c = { lieu: etat.lieu, unite: etat.unite, lieuxSup: etat.lieuxSup, unitesSup: etat.unitesSup };
         ecrireChoix_(c); enregistrerChoixServeur_(c); appliquerChoix_(c);
         afficherToast_("Enregistré : le catalogue vous montre d'abord les articles de " + (profilChoisiResume_() || "votre sélection") + ".");

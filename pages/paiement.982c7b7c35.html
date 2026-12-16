@@ -6535,7 +6535,10 @@
 
   .cart-page-line {
     display: grid;
-    grid-template-columns: 82px minmax(0, 1fr) 105px auto auto;
+    /* Colonnes fixes pour le total et la corbeille : avec « auto », la
+       colonne Quantite se decalait d'une ligne a l'autre selon la longueur
+       du total (C-31, 16/12/2026). */
+    grid-template-columns: 82px minmax(0, 1fr) 105px 92px 44px;
     gap: 16px;
     align-items: center;
     padding: 14px;
@@ -6580,6 +6583,7 @@
   .cart-page-line-total {
     white-space: nowrap;
     font-size: 17px;
+    text-align: right;
   }
 
   .cart-page-summary {
@@ -6604,6 +6608,7 @@
 
   .cart-page-summary > button,
   .cart-page-empty button {
+    white-space: nowrap;   /* « Finaliser la commande » sur une seule ligne (C-31) */
     min-height: 45px;
     padding: 0 18px;
     color: var(--shop-white);
