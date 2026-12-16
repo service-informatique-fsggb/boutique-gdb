@@ -13164,6 +13164,13 @@
   @media (prefers-reduced-motion: reduce) { .seller-variant-editor-row.is-saving::before { animation-duration: 2.4s; } .seller-variant-editor-row.is-saved::before { animation: none; } }
 </style>
 
+<style>
+  /* R-06 : etapes interdites (retour arriere d'une commande expediee, hors admin) */
+  .seller-order-status-step.is-interdit, .seller-order-status-step:disabled { opacity: .45; cursor: not-allowed; }
+  /* R-07 : champ du formulaire de frais a corriger */
+  .seller-expense-form .is-invalide { border-color: #b3261e !important; box-shadow: 0 0 0 2px rgba(179, 38, 30, .18); }
+</style>
+
   <script>
   // TELEPHONE : zones tactiles decalees. La page tourne dans des iframes
   // (Apps Script) ; quand le clavier se ferme (ou apres un zoom automatique),
@@ -13989,8 +13996,8 @@
             </div>
           </details>
           <form class="seller-expense-form" onsubmit="enregistrerDepense(event)">
-            <input id="expense-label" placeholder="Libelle: frais de port, achat stock...">
-            <input id="expense-amount" type="number" min="0" step="0.01" placeholder="Montant">
+            <input id="expense-label" required maxlength="120" placeholder="Libellé : frais de port, achat de stock…">
+            <input id="expense-amount" type="number" min="0.01" step="0.01" required placeholder="Montant (€)">
             <select id="expense-type" aria-label="Type de dépense">
               <option value="Frais de port">Frais de port</option>
               <option value="Achat stock">Achat stock</option>
@@ -27264,7 +27271,7 @@
 
     var statutActuel = commande.Traitement || "A traiter";
     if (SELLER_STATUTS_ORDRE_JS.indexOf(statutActuel) === -1) statutActuel = "A traiter";
-    sellerState.commandeStatutEnEdition = { reference: reference, statutSelectionne: statutActuel };
+    sellerState.commandeStatutEnEdition = { reference: reference, statutSelectionne: statutActuel, statutEnregistre: statutActuel };
 
     var destinataire = [commande.Prenom, commande.Nom].filter(Boolean).join(" ") || commande.Email || "Client";
     var adresse = [commande.Adresse, [commande.CodePostal, commande.Ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -27757,7 +27764,16 @@
       });
     }
 
+    // R-06 (V-53) : une commande déjà expédiée (ou livrée) ne peut revenir en
+    // arrière que par un administrateur (règle du serveur) : ces étapes sont
+    // grisées au lieu de laisser cliquer puis refuser à l'enregistrement.
+    var indexEnregistre = SELLER_STATUTS_ORDRE_JS.indexOf(sellerState.commandeStatutEnEdition.statutEnregistre || "");
+    var retourInterdit = !sellerState.estAdmin && indexEnregistre >= SELLER_STATUTS_ORDRE_JS.indexOf("Expediee");
     host.querySelectorAll("button[data-statut]").forEach(function (bouton, index) {
+      var interdit = retourInterdit && index < indexEnregistre;
+      bouton.disabled = interdit;
+      bouton.classList.toggle("is-interdit", interdit);
+      bouton.title = interdit ? "Commande déjà « " + SELLER_STATUTS_LABELS_JS[SELLER_STATUTS_ORDRE_JS[indexEnregistre]] + " » : seul un administrateur peut la faire revenir en arrière." : "";
       bouton.classList.toggle("is-selected", index === indexSelectionne);
       bouton.classList.toggle("is-past", index < indexSelectionne);
       bouton.setAttribute("aria-pressed", index === indexSelectionne ? "true" : "false");
@@ -28833,6 +28849,18 @@
 
   function enregistrerDepense(event) {
     event.preventDefault();
+    // R-07 (V-61) : contrôle avant l'envoi (le serveur refuse aussi), avec le
+    // champ fautif mis en évidence au lieu d'un « Erreur: » brut après coup.
+    var champLibelle = document.getElementById("expense-label");
+    var champMontant = document.getElementById("expense-amount");
+    var montantSaisi = Number(String(champMontant.value || "").replace(",", "."));
+    var fautif = !champLibelle.value.trim() ? champLibelle : (!(montantSaisi > 0) ? champMontant : null);
+    [champLibelle, champMontant].forEach(function (c) { c.classList.toggle("is-invalide", c === fautif); });
+    if (fautif) {
+      afficherMessageVendeur(fautif === champLibelle ? "Indiquez un libellé pour ce frais (ex. « Frais de port La Poste »)." : "Indiquez un montant supérieur à 0 €.", "error");
+      fautif.focus();
+      return;
+    }
     afficherChargement(true);
     google.script.run
       .withSuccessHandler(function (dashboard) {
@@ -28841,7 +28869,7 @@
         rendreTableauDeBord(dashboard);
         rendreComptes(dashboard);
         afficherChargement(false);
-        afficherMessageVendeur("Frais ajoute");
+        afficherMessageVendeur("Frais ajouté", "success");
         event.target.reset();
       })
       .withFailureHandler(function (error) {
