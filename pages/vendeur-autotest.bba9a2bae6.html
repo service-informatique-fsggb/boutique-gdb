@@ -13171,6 +13171,67 @@
   .seller-expense-form .is-invalide { border-color: #b3261e !important; box-shadow: 0 0 0 2px rgba(179, 38, 30, .18); }
 </style>
 
+<style>
+  /* R-18 (V-42) : colonnes plus larges, noms de groupe lisibles en entier. */
+  .seller-taxonomie-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+  .seller-taxonomie-ligne.a-soustitre { grid-template-columns: 14px minmax(80px, .8fr) minmax(0, 2fr) auto 30px 30px; }
+  @media (min-width: 1500px) { .seller-taxonomie-liste { grid-template-columns: 1fr; } }
+  /* Deux colonnes seulement si chacune garde au moins 600 px (noms de groupe entiers). */
+  .seller-navlat-volet .seller-taxonomie-liste { grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr)); }
+  .seller-taxonomie-soustitre { font-size: 12px; text-overflow: ellipsis; }
+  .seller-taxonomie-usages { white-space: nowrap; }
+</style>
+
+<style>
+  /* R-19 : droits de la session (vendeur), discret mais toujours visible. */
+  .seller-role-connexion { padding: 4px 22px; background: var(--theme-surface-alt, #f3f4f8); color: var(--seller-muted, #555); font-size: 12px; border-bottom: 1px solid var(--seller-border, #e3e6f0); }
+  .seller-role-connexion strong { color: var(--seller-blue, #000761); }
+  @media (max-width: 760px) { .seller-role-connexion span { display: none; } }
+</style>
+
+<style>
+  /* R-19 : champ stock (et prix) assez large pour « 458 » ou « 1 250 » :
+     colonnes élargies, pictogramme plus près du bord. */
+  @media (min-width: 1000px) {
+    #seller-tab-product-detail .seller-variant-row-main { grid-template-columns: 40px minmax(70px, 1fr) 100px 100px 34px 34px; }
+  }
+  .seller-variant-row-main .champ-unite > input { padding-left: 8px !important; padding-right: 24px !important; font-variant-numeric: tabular-nums; }
+  .seller-variant-row-main .champ-unite::after { right: 7px; }
+</style>
+
+<style>
+  /* R-19 : étiquette « Produit avec prix » 50 × 30 mm : le prix était coupé
+     (QR au-dessus + 2 lignes de nom + 2 de description + référence).
+     QR à gauche, texte à droite sur une ligne chacun, référence retirée
+     (elle est dans le QR), prix toujours visible. */
+  .seller-etiquettes-grille.fmt-produit .seller-etiquette.qr { flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 2mm; padding: 1.5mm 2mm; }
+  .seller-etiquettes-grille.fmt-produit .seller-etiquette.qr svg { width: 14mm; height: 14mm; }
+  .seller-etiquettes-grille.fmt-produit .seller-etiquette > div { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+  .seller-etiquettes-grille.fmt-produit .seller-etiquette strong,
+  .seller-etiquettes-grille.fmt-produit .seller-etiquette span { -webkit-line-clamp: 1; }
+  .seller-etiquettes-grille.fmt-produit .seller-etiquette small { display: none; }
+  .seller-etiquettes-grille.fmt-produit .etiquette-prix { font-size: 11pt; margin-top: .6mm; white-space: nowrap; }
+</style>
+
+<style>
+  /* R-19 : visite guidée stable et sans clic perdu. */
+  .seller-tour-backdrop.is-bouclier { display: block; background: transparent; backdrop-filter: none; animation: none; }
+  .seller-tour-card { max-height: calc(100vh - 32px); }
+  #seller-tour-text { overflow-wrap: anywhere; }
+  .seller-tour-card.en-haut, .seller-tour-card { transition: none; }
+</style>
+
+<style>
+  /* R-19 : le bouton rond ChatGDB (en bas à droite) ne cache plus rien :
+     messages au-dessus de lui, place réservée en bas de chaque onglet et à
+     droite des barres de boutons collées en bas. */
+  .seller-toast { bottom: 96px; right: 24px; z-index: 4100; }
+  .seller-tab-panel { padding-bottom: 96px; }
+  #article-form.seller-form-mode-creation .seller-dialog-actions { padding-right: 92px; }
+  /* R-19 : une seule police dans la console (Georgia restait sur des boutons). */
+  .seller-body button, .seller-body select, .seller-body input, .seller-body textarea { font-family: var(--font-body); }
+</style>
+
   <script>
   // TELEPHONE : zones tactiles decalees. La page tourne dans des iframes
   // (Apps Script) ; quand le clavier se ferme (ou apres un zoom automatique),
@@ -18125,7 +18186,12 @@
     var nbProduits = Object.keys(produitsActifs).length;
     setTextIfExists("metric-articles-detail", "dans " + nbProduits + " article" + (nbProduits > 1 ? "s" : ""));
     setTextIfExists("metric-stock", dashboard.metrics.stockTotal);
-    setTextIfExists("metric-alertes", dashboard.metrics.alertesStock);
+    // R-16 : le compteur parle de PRODUITS (comme la liste regroupée), le
+    // nombre de variantes reste dans l'infobulle.
+    var produitsEnAlerte = grouperAlertesStock_(dashboard.alertesStock || []).length;
+    setTextIfExists("metric-alertes", (dashboard.alertesStock || []).length ? produitsEnAlerte : dashboard.metrics.alertesStock);
+    var carteAlertes = document.getElementById("metric-alertes");
+    if (carteAlertes) carteAlertes.title = (dashboard.alertesStock || []).length + " variante(s) sous leur seuil, dans " + produitsEnAlerte + " produit(s)";
     setTextIfExists("metric-commandes", dashboard.metrics.commandes);
     setTextIfExists("metric-clients", dashboard.metrics.clients);
     setTextIfExists("metric-recettes", formatPrix(dashboard.metrics.recettes) + " €");
@@ -23883,14 +23949,15 @@
         // l'annuaire. Pour une UNITE (precision du type, ex. "Compagnie" sous
         // "Guides"), rien d'automatique n'existe : reste modifiable a la main.
         var champSousTitre = axe === "lieux"
-          ? '<input type="text" class="seller-taxonomie-soustitre" value="' + escapeHtml(item.sousTitre || "") + '" readonly title="Récupéré automatiquement depuis l\'annuaire des unités, non modifiable ici" aria-label="Nom du groupe (automatique)">'
+          ? '<input type="text" class="seller-taxonomie-soustitre" value="' + escapeHtml(item.sousTitre || "") + '" readonly title="' + escapeHtml((item.sousTitre ? item.sousTitre + " — " : "") + "récupéré automatiquement depuis l'annuaire des unités, non modifiable ici") + '" aria-label="Nom du groupe (automatique)">'
           : '<input type="text" class="seller-taxonomie-soustitre" value="' + escapeHtml(item.sousTitre || "") + '" maxlength="80" placeholder="Précision (affichée sous le type d\'unité)" aria-label="Sous-titre">';
         return [
           '<div class="seller-taxonomie-ligne a-soustitre" draggable="true" data-axe="' + escapeHtml(axe) + '" data-valeur="' + escapeHtml(item.valeur) + '">',
           '<span class="seller-taxonomie-poignee" title="Glisser pour réordonner"><i class="fa-solid fa-grip-vertical"></i></span>',
-          '<input type="text" class="seller-taxonomie-nom" value="' + escapeHtml(item.libelle) + '" maxlength="60" aria-label="Nom">',
-          '<span class="seller-taxonomie-usages" title="Nombre d\'articles utilisant cette valeur">',
-          item.usages ? item.usages + (item.usages > 1 ? " articles" : " article") : "inutilisé",
+          '<input type="text" class="seller-taxonomie-nom" value="' + escapeHtml(item.libelle) + '" maxlength="60" aria-label="Nom" title="' + escapeHtml(item.libelle) + '">',
+          // R-18 (V-42) : le compteur compte des VARIANTES (lignes de la base), pas des produits.
+          '<span class="seller-taxonomie-usages" title="Nombre de variantes qui utilisent cette valeur">',
+          item.usages ? item.usages + (item.usages > 1 ? " variantes" : " variante") : "inutilisé",
           '</span>',
           '<button type="button" class="seller-taxonomie-save" title="Enregistrer" disabled><i class="fa-solid fa-floppy-disk"></i></button>',
           '<button type="button" class="seller-taxonomie-delete" title="Supprimer"><i class="fa-solid fa-trash"></i></button>',
@@ -24566,12 +24633,9 @@
       '<option value="Archive"' + (variante.statut === "Archive" ? " selected" : "") + '>Archivé</option>',
       '</select></label>',
       '</div>',
-      '<div class="seller-variant-ordre">' +
-        '<span>Position dans la liste</span>' +
-        '<button type="button" data-ordre="-1" title="Monter cette variante d\'un cran"><i class="fa-solid fa-arrow-up"></i> Monter</button>' +
-        '<button type="button" data-ordre="1" title="Descendre cette variante d\'un cran"><i class="fa-solid fa-arrow-down"></i> Descendre</button>' +
-        '<small>ou glissez la ligne. Le client voit les variantes dans cet ordre.</small>' +
-      '</div>',
+      // R-17 (V-33) : plus de boutons Monter / Descendre, l'ordre se règle en
+      // cliquant-glissant la ligne (demande du responsable, 16/12/2026).
+      '<div class="seller-variant-ordre"><small><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i> Pour changer l\'ordre, cliquez sur la ligne, maintenez et faites-la glisser. Le client voit les variantes dans cet ordre.</small></div>',
       construireCodesVariante_(variante),
       '</div>'
     ].join("");
@@ -24590,12 +24654,6 @@
     var zoneDescription = ligne.querySelector('textarea[data-champ="commentaireClient"]');
     if (zoneDescription) zoneDescription.addEventListener("input", function () { ajusterHauteurTexte_(zoneDescription); });
 
-    ligne.querySelectorAll("[data-ordre]").forEach(function (bouton) {
-      bouton.addEventListener("click", function (event) {
-        event.stopPropagation();
-        deplacerVarianteDUnCran_(variante.id, Number(bouton.getAttribute("data-ordre")));
-      });
-    });
 
     ligne.querySelector(".seller-variant-toggle-details").addEventListener("click", function (event) {
       event.stopPropagation();
@@ -26410,7 +26468,7 @@
         '<small>' + escapeHtml(destinataire) + '</small>',
         '</span>',
         '<span class="seller-open-order-side">',
-        '<span class="seller-open-order-statut">' + escapeHtml(commande.Traitement || "A traiter") + '</span>',
+        '<span class="seller-open-order-statut">' + escapeHtml(SELLER_STATUTS_LABELS_JS[commande.Traitement || "A traiter"] || commande.Traitement || "À traiter") + '</span>',
         '<span class="seller-payment-badge ' + badge.classe + '"><i class="fa-solid ' + badge.icone + '"></i> ' + escapeHtml(badge.texte) + '</span>',
         badgeCommandeTest(commande),
         '</span>',
@@ -26425,30 +26483,60 @@
     });
   }
 
-  function rendreAlertesStock(alertes) {
-    var list = document.getElementById("stock-alerts-list") || document.getElementById("dashboard-stock-alerts");
-    if (!list) return;
+  // R-16 (option b) : alertes de stock regroupées PAR PRODUIT. Un produit à
+  // une seule variante garde sa carte ; plusieurs variantes sous le seuil
+  // forment UNE carte repliable (« Bande de Groupe / Unité : 45 variantes »)
+  // au lieu de 45 cartes qui noyaient les vraies ruptures.
+  function htmlCarteAlerteStock_(article, compacte) {
+    var stock = Number(article.stock || 0);
+    var seuil = Number(article.stockAlerte || 0);
+    return '<button type="button" class="seller-stock-alert' + (stock <= 0 ? ' is-critical' : '') + (compacte ? ' is-compacte' : '') + '" data-stock-id="' + escapeHtml(article.id || "") + '">' +
+      '<span class="seller-stock-alert-icon"><i class="fa-solid ' + (stock <= 0 ? 'fa-circle-xmark' : 'fa-triangle-exclamation') + '"></i></span>' +
+      '<span class="seller-stock-alert-copy"><strong>' + escapeHtml(compacte ? (article.description || article.nom || "Variante") : (article.nom || "Article")) + '</strong>' +
+      (compacte ? '' : '<small>' + escapeHtml(article.categorie || "Sans rayon") + (article.description ? ' · ' + escapeHtml(article.description) : '') + '</small>') + '</span>' +
+      '<span class="seller-stock-alert-count"><b>' + stock + '</b><small>seuil ' + seuil + '</small></span>' +
+      '</button>';
+  }
+  function grouperAlertesStock_(alertes) {
+    var parProduit = {}, ordre = [];
+    (alertes || []).forEach(function (a) {
+      var cle = (a.categorie || "") + "||" + (a.nom || "");
+      if (!parProduit[cle]) { parProduit[cle] = { nom: a.nom || "Article", categorie: a.categorie || "", variantes: [] }; ordre.push(cle); }
+      parProduit[cle].variantes.push(a);
+    });
+    return ordre.map(function (cle) { return parProduit[cle]; }).sort(function (x, y) {
+      var ex = x.variantes.filter(function (v) { return Number(v.stock || 0) <= 0; }).length;
+      var ey = y.variantes.filter(function (v) { return Number(v.stock || 0) <= 0; }).length;
+      return (ey > 0) - (ex > 0) || String(x.nom).localeCompare(String(y.nom), "fr", { sensitivity: "base" });
+    });
+  }
+  function rendreListeAlertesStock_(hote, alertes) {
+    if (!hote) return;
     if (!alertes || !alertes.length) {
-      list.innerHTML = '<div class="seller-stock-empty"><i class="fa-solid fa-circle-check"></i><div><strong>Stocks sous contrôle</strong><span>Aucun seuil d’alerte n’est atteint.</span></div></div>';
+      hote.innerHTML = '<div class="seller-stock-empty"><i class="fa-solid fa-circle-check"></i><div><strong>Stocks sous contrôle</strong><span>Aucun seuil d’alerte n’est atteint.</span></div></div>';
       return;
     }
-    list.innerHTML = alertes.slice(0, 300).map(function (article) {
-      var stock = Number(article.stock || 0);
-      var threshold = Number(article.stockAlerte || 0);
-      return [
-        '<button type="button" class="seller-stock-alert' + (stock === 0 ? ' is-critical' : '') + '" data-stock-id="' + escapeHtml(article.id || "") + '">',
-        '<span class="seller-stock-alert-icon"><i class="fa-solid ' + (stock === 0 ? 'fa-circle-xmark' : 'fa-triangle-exclamation') + '"></i></span>',
-        '<span class="seller-stock-alert-copy"><strong>' + escapeHtml(article.nom || "Article") + '</strong><small>' + escapeHtml(article.categorie || "Sans rayon") + (article.description ? ' · ' + escapeHtml(article.description) : '') + '</small></span>',
-        '<span class="seller-stock-alert-count"><b>' + stock + '</b><small>seuil ' + threshold + '</small></span>',
-        '</button>'
-      ].join("");
+    hote.innerHTML = grouperAlertesStock_(alertes).map(function (p) {
+      if (p.variantes.length === 1) return htmlCarteAlerteStock_(p.variantes[0], false);
+      var epuisees = p.variantes.filter(function (v) { return Number(v.stock || 0) <= 0; }).length;
+      return '<details class="seller-stock-alert-groupe' + (epuisees ? ' is-critical' : '') + '">' +
+        '<summary><span class="seller-stock-alert-icon"><i class="fa-solid ' + (epuisees ? 'fa-circle-xmark' : 'fa-triangle-exclamation') + '"></i></span>' +
+        '<span class="seller-stock-alert-copy"><strong>' + escapeHtml(p.nom) + '</strong><small>' + escapeHtml(p.categorie || "Sans rayon") + ' · ' + p.variantes.length + ' variantes sous le seuil' + (epuisees ? ' (dont ' + epuisees + ' épuisée' + (epuisees > 1 ? 's' : '') + ')' : '') + '</small></span>' +
+        '<i class="fa-solid fa-chevron-down seller-stock-alert-chevron" aria-hidden="true"></i></summary>' +
+        '<div class="seller-stock-alert-variantes">' + p.variantes.map(function (v) { return htmlCarteAlerteStock_(v, true); }).join("") + '</div></details>';
     }).join("");
-    list.querySelectorAll(".seller-stock-alert").forEach(function (button) {
-      button.addEventListener("click", function () {
-        var article = trouverArticle(button.dataset.stockId);
+    hote.querySelectorAll(".seller-stock-alert").forEach(function (bouton) {
+      bouton.addEventListener("click", function () {
+        var article = trouverArticle(bouton.dataset.stockId);
         if (article) ouvrirFormulaireArticle(article);
       });
     });
+  }
+
+  function rendreAlertesStock(alertes) {
+    var list = document.getElementById("stock-alerts-list") || document.getElementById("dashboard-stock-alerts");
+    if (!list) return;
+    rendreListeAlertesStock_(list, alertes);
   }
 
 
@@ -28129,7 +28217,63 @@
   // coup ? Utile pour CREER un article vide (guidage pas a pas), mais
   // contre-productif pour en MODIFIER un deja rempli : il faut alors juste
   // pouvoir lire/corriger n'importe quel champ tout de suite, sans naviguer.
+  // R-20 (option b) : la frise devient un vrai sommaire, en création comme en
+  // modification. Un clic fait défiler jusqu'à la partie ; chaque étape se
+  // coche quand ses champs sont remplis ; la partie à l'écran est en bleu.
+  function etapeRemplieFormulaire_(etape) {
+    var val = function (id) { var el = document.getElementById(id); return el ? String(el.value || "").trim() : ""; };
+    if (etape === "image") {
+      var apercu = document.getElementById("article-image-preview");
+      return Boolean(val("article-lien") || (apercu && apercu.src && !/^(about:|$)/.test(apercu.getAttribute("src") || "") && !apercu.hidden));
+    }
+    if (etape === "infos") {
+      var cat = document.getElementById("article-categorie");
+      return Boolean(val("article-nom") && cat && cat.selectedOptions && cat.selectedOptions.length) || Boolean(val("article-nom") && val("article-categorie-nouvelle"));
+    }
+    if (etape === "variante") return Boolean(val("article-description"));
+    if (etape === "prix") return sellerState.articleType === "partenaire" ? Boolean(val("article-partenaire-url")) : (Number(val("article-prix").replace(",", ".")) > 0 && val("article-stock") !== "");
+    if (etape === "etiquette") return Boolean(val("article-etiquette"));
+    return false;
+  }
+  function majFriseFormulaire_() {
+    var hauteurRepere = 160, active = "";
+    document.querySelectorAll(".seller-form-section[data-form-section]").forEach(function (section) {
+      if (section.offsetParent && section.getBoundingClientRect().top <= hauteurRepere) active = section.dataset.formSection;
+    });
+    if (!active) active = "image";
+    document.querySelectorAll(".seller-form-progress-step").forEach(function (step) {
+      var etape = step.dataset.progressStep;
+      step.classList.remove("is-locked");
+      step.classList.toggle("is-complete", etapeRemplieFormulaire_(etape) && etape !== active);
+      step.classList.toggle("is-active", etape === active);
+      step.title = etapeRemplieFormulaire_(etape) ? "Partie remplie : cliquer pour y aller" : "Cliquer pour aller à cette partie";
+    });
+  }
+  window.majFriseFormulaire_ = majFriseFormulaire_;
+  function brancherFriseFormulaire_() {
+    if (sellerState.friseBranchee) return;
+    sellerState.friseBranchee = true;
+    document.querySelectorAll(".seller-form-progress-step").forEach(function (step) {
+      step.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();   // l'ancien gestionnaire visait la 1re section du nom (« partenaire », masquée)
+        var cible = Array.prototype.slice.call(document.querySelectorAll('.seller-form-section[data-form-section="' + step.dataset.progressStep + '"]')).filter(function (x) { return x.offsetParent; })[0];
+        if (cible) { cible.scrollIntoView({ behavior: "smooth", block: "start" }); var champ = cible.querySelector("input:not([type=hidden]):not([readonly]), select, textarea"); if (champ) window.setTimeout(function () { try { champ.focus({ preventScroll: true }); } catch (e) {} }, 450); }
+      }, true);
+    });
+    var form = document.getElementById("article-form");
+    if (form) { form.addEventListener("input", majFriseFormulaire_); form.addEventListener("change", majFriseFormulaire_); }
+    var attente = false;
+    document.addEventListener("scroll", function () {   // capture : la page OU un conteneur défilant
+      if (attente || sellerState.activeTab !== "article-edit") return;
+      attente = true;
+      window.requestAnimationFrame(function () { attente = false; majFriseFormulaire_(); });
+    }, { passive: true, capture: true });
+  }
+
   function initialiserAssistantFormulaireArticle() {
+    brancherFriseFormulaire_();
+    window.setTimeout(majFriseFormulaire_, 50);
     var estEdition = Boolean(document.getElementById("article-id").value);
     var form = document.getElementById("article-form");
     if (form) form.classList.toggle("seller-form-mode-edition", estEdition);
@@ -29196,7 +29340,7 @@
       text: "Le pouls de la boutique en un coup d'œil : variantes actives, stock, alertes et commandes. Plus bas, les commandes en cours et les ruptures : un clic ouvre directement l'élément concerné.",
       chemin: function () { return [etapeOngletIA_("accueil", "Onglet « Accueil »")]; } },
     { theme: "accueil", selector: ".accueil-activite", title: "L'activité de la boutique",
-      text: "Quatre diagrammes : commandes et visites par mois, commandes par jour de la semaine, visites et commandes par heure. Utile pour savoir quand annoncer une nouveauté. Paramètres › Affichage vendeur : déplacez ou masquez ce bloc.",
+      text: "Les diagrammes de l'activité : commandes par mois, par jour de la semaine et par heure, et les visites quand le journal des connexions en contient. Utile pour savoir quand annoncer une nouveauté. Paramètres › Affichage vendeur : déplacez ou masquez ce bloc.",
       chemin: function () { return [etapeOngletIA_("accueil", "Onglet « Accueil »")]; } },
     { theme: "articles", selector: "#articles-grouped-list", title: "Les articles",
       text: "Une fiche par produit, comme côté client. Au-dessus : la recherche, le tri par rayon, lieu ou unité, et les onglets pour isoler une sélection (glissez une fiche dessus pour la déplacer). La carte « + » crée un article.",
@@ -29342,6 +29486,10 @@
     // EN ROUTE : pas de voile, l'interface reste visible pendant que le
     // pointeur clique ; la carte affiche le chemin parcouru.
     couche.fond.classList.remove("is-open");
+    // R-19 : pendant que le pointeur avance, un voile TRANSPARENT arrête les
+    // clics du vendeur (ils tombaient sur la page : une fiche s'ouvrait puis se
+    // refermait). Les clics de la visite elle-même sont simulés, ils passent.
+    couche.fond.classList.add("is-bouclier");
     couche.carte.classList.add("is-open", "en-route");
     couche.carte.classList.remove("en-haut");
     document.getElementById("seller-tour-progress").textContent = (sellerState.visiteTitre ? sellerState.visiteTitre + " · " : "") + "Étape " + (sellerState.tourStep + 1) + " sur " + etapes.length;
@@ -29375,6 +29523,7 @@
       if (sellerState.visiteJeton !== jeton) return;
       var cible = trouverElementIA_(step.selector) || document.querySelector(step.selector);
       ecrireTexteVisite_(step.text, jeton);
+      couche.fond.classList.remove("is-bouclier");
       couche.carte.classList.remove("en-route");
       if (!cible) { couche.fond.classList.add("is-open"); planifierSuiteVisite_(step.text, jeton); return; }
       viserElementIA_(cible, curseur, dureeDemoIA_(), function () {
@@ -29442,6 +29591,11 @@
     texte = String(texte || "");
     var reduit = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduit) { zone.textContent = texte; return; }
+    // R-19 : la hauteur finale est réservée AVANT d'écrire : la bulle ne grandit
+    // plus (et ne bouge plus) lettre après lettre.
+    zone.style.minHeight = "";
+    zone.textContent = texte;
+    zone.style.minHeight = zone.offsetHeight + "px";
     var pas = Math.max(1, Math.ceil(texte.length / 240));
     var n = 0;
     zone.textContent = "";
@@ -29477,7 +29631,7 @@
     document.querySelectorAll(".seller-tour-target").forEach(function (n) { n.classList.remove("seller-tour-target"); });
     var fond = document.getElementById("seller-tour-backdrop");
     var carte = document.getElementById("seller-tour-card");
-    if (fond) fond.classList.remove("is-open");
+    if (fond) fond.classList.remove("is-open", "is-bouclier");
     if (carte) carte.classList.remove("is-open", "en-route", "en-haut");
     var curseur = document.getElementById("ia-curseur-demo");
     if (curseur) curseur.classList.remove("is-visible", "is-visite");
@@ -29507,6 +29661,9 @@
     '#049aa0'  // sarcelle
   ];
 
+  // R-16 : une seule police dans les graphiques, celle de la console.
+  function POLICE_GRAPHIQUES_() { return getComputedStyle(document.body).fontFamily || "Montserrat, Arial, sans-serif"; }
+
   function rendreStatistiquesDashboard() {
     var dashboard = sellerState.dashboard;
     if (!dashboard) return;
@@ -29517,38 +29674,14 @@
       window.addEventListener("load", function () { rendreStatistiquesDashboard.__enAttente = false; rendreStatistiquesDashboard(); });
     }
 
+    // R-16 : graphiques dans la police du reste de la console (pas Georgia).
+    if (typeof Chart !== "undefined" && Chart.defaults && Chart.defaults.font) Chart.defaults.font.family = getComputedStyle(document.body).fontFamily || "Montserrat, Arial, sans-serif";
     // Détruire les graphiques existants s'ils existent pour éviter les bugs de survol
     if (sellerState.activeCharts.categories) sellerState.activeCharts.categories.destroy();
 
     // 1. Alertes Stock Bas (Aujourd'hui)
     var alertesContainer = document.getElementById("dashboard-stock-alerts");
-    if (alertesContainer) {
-      alertesContainer.innerHTML = "";
-      var stockAlerts = dashboard.alertesStock || [];
-      // On force le filtrage à <= 3 comme demandé
-      if (stockAlerts.length === 0) {
-        alertesContainer.innerHTML = '<div class="seller-stock-empty"><i class="fa-solid fa-circle-check"></i><div><strong>Stocks sous contrôle</strong><span>Aucun seuil d’alerte n’est atteint.</span></div></div>';
-      } else {
-        alertesContainer.innerHTML = stockAlerts.slice(0, 300).map(function (article) {
-          var stock = Number(article.stock || 0);
-          var threshold = Number(article.stockAlerte || 0);
-          var urgency = stock === 0 ? " is-critical" : "";
-          return [
-            '<button type="button" class="seller-stock-alert' + urgency + '" data-stock-id="' + escapeHtml(article.id || "") + '">',
-            '  <span class="seller-stock-alert-icon"><i class="fa-solid ' + (stock === 0 ? 'fa-circle-xmark' : 'fa-triangle-exclamation') + '"></i></span>',
-            '  <span class="seller-stock-alert-copy"><strong>' + escapeHtml(article.nom || "Article") + '</strong><small>' + escapeHtml(article.categorie || "Sans rayon") + (article.description ? ' · ' + escapeHtml(article.description) : '') + '</small></span>',
-            '  <span class="seller-stock-alert-count"><b>' + stock + '</b><small>seuil ' + threshold + '</small></span>',
-            '</button>'
-          ].join("");
-        }).join("") + "";
-        alertesContainer.querySelectorAll(".seller-stock-alert").forEach(function (button) {
-          button.addEventListener("click", function () {
-            var article = trouverArticle(button.dataset.stockId);
-            if (article) ouvrirFormulaireArticle(article);
-          });
-        });
-      }
-    }
+    if (alertesContainer) rendreListeAlertesStock_(alertesContainer, dashboard.alertesStock || []);
 
     // 2. Ventes par catégorie (Doughnut Chart)
     var categoryRevenue = {};
@@ -29605,7 +29738,7 @@
                 boxWidth: 14,
                 padding: 20,
                 font: { 
-                  family: 'Georgia, serif',
+                  family: POLICE_GRAPHIQUES_(),
                   size: 12,
                   weight: '600'
                 },
@@ -29615,8 +29748,8 @@
             },
             tooltip: {
               backgroundColor: 'rgba(0, 7, 97, 0.95)',
-              titleFont: { size: 14, family: 'Georgia, serif', weight: 'bold' },
-              bodyFont: { size: 13, family: 'Georgia, serif' },
+              titleFont: { size: 14, family: POLICE_GRAPHIQUES_(), weight: 'bold' },
+              bodyFont: { size: 13, family: POLICE_GRAPHIQUES_() },
               padding: 12,
               cornerRadius: 8,
               displayColors: true,
@@ -29688,8 +29821,8 @@
               },
               tooltip: {
                 backgroundColor: 'rgba(0, 7, 97, 0.95)',
-                titleFont: { size: 14, family: 'Georgia, serif', weight: 'bold' },
-                bodyFont: { size: 13, family: 'Georgia, serif' },
+                titleFont: { size: 14, family: POLICE_GRAPHIQUES_(), weight: 'bold' },
+                bodyFont: { size: 13, family: POLICE_GRAPHIQUES_() },
                 padding: 12,
                 cornerRadius: 8,
                 callbacks: {
@@ -29706,7 +29839,7 @@
                   color: 'rgba(0, 7, 97, 0.1)'
                 },
                 ticks: {
-                  font: { family: 'Georgia, serif', size: 11 }
+                  font: { family: POLICE_GRAPHIQUES_(), size: 11 }
                 }
               },
               y: {
@@ -29714,7 +29847,7 @@
                   display: false
                 },
                 ticks: {
-                  font: { family: 'Georgia, serif', size: demiLargeur ? 9 : 12, weight: '600' },
+                  font: { family: POLICE_GRAPHIQUES_(), size: demiLargeur ? 9 : 12, weight: '600' },
                   color: '#000761',
                   callback: function (valeur) {
                     var libelle = String(this.getLabelForValue(valeur) || "");
@@ -29787,8 +29920,8 @@
             },
             tooltip: {
               backgroundColor: 'rgba(0, 7, 97, 0.95)',
-              titleFont: { size: 14, family: 'Georgia, serif', weight: 'bold' },
-              bodyFont: { size: 13, family: 'Georgia, serif' },
+              titleFont: { size: 14, family: POLICE_GRAPHIQUES_(), weight: 'bold' },
+              bodyFont: { size: 13, family: POLICE_GRAPHIQUES_() },
               padding: 12,
               cornerRadius: 8,
               callbacks: {
@@ -29804,7 +29937,7 @@
                 display: false
               },
               ticks: {
-                font: { family: 'Georgia, serif', size: financeDemi ? 9 : 12, weight: '600' },
+                font: { family: POLICE_GRAPHIQUES_(), size: financeDemi ? 9 : 12, weight: '600' },
                 color: '#000761'
               }
             },
@@ -29814,7 +29947,7 @@
                 color: 'rgba(0, 7, 97, 0.1)'
               },
               ticks: {
-                font: { family: 'Georgia, serif', size: financeDemi ? 9 : 11 },
+                font: { family: POLICE_GRAPHIQUES_(), size: financeDemi ? 9 : 11 },
                 color: '#000761',
                 callback: function(value) {
                   if (financeDemi) return Math.round(value) + ' €';
@@ -29836,7 +29969,7 @@
       financeInfo.style.padding = '12px';
       financeInfo.style.background = 'linear-gradient(135deg, #f7f8ff, #eef1f9)';
       financeInfo.style.borderRadius = '8px';
-      financeInfo.style.fontFamily = 'Georgia, serif';
+      financeInfo.style.fontFamily = POLICE_GRAPHIQUES_();
       financeInfo.style.fontSize = '12px';
       financeInfo.style.color = 'var(--seller-muted)';
       if (financeDemi) {
@@ -30022,8 +30155,43 @@
   // du panneau. Sans logo lisible, l'icone robot reste.
   // Apres connexion (et a chaque chargement deja connecte) : reglages de
   // l'administrateur qui changent l'interface vendeur.
+  // R-19 : avec quels droits est-on connecté ? Le jeton porte son origine
+  // (« admin:… », « vendeur-google:… », « vendeur ») ; l'afficher en permanence
+  // évite de croire qu'on est administrateur quand on ne l'est pas (un compte
+  // admin connecté ici avec Google a les droits VENDEUR). Le serveur, lui,
+  // revérifie toujours les droits : ce n'est qu'un affichage.
+  function origineSessionVendeur_(jeton) {
+    try {
+      var b = String(jeton || "").split(".")[2] || "";
+      b = b.replace(/-/g, "+").replace(/_/g, "/"); while (b.length % 4) b += "=";
+      return decodeURIComponent(escape(atob(b)));
+    } catch (e) { return ""; }
+  }
+  function afficherRoleConnexion_(jeton) {
+    var origine = origineSessionVendeur_(jeton);
+    if (/^admin:/.test(origine) && !sellerState.estAdmin) {
+      sellerState.estAdmin = true;
+      sellerState.adminEmail = sellerState.adminEmail || origine.slice(6);
+      afficherBandeauModeAdmin();
+    }
+    var puce = document.getElementById("seller-role-connexion");
+    if (sellerState.estAdmin) { if (puce) puce.remove(); return; }
+    if (!puce) {
+      puce = document.createElement("div");
+      puce.id = "seller-role-connexion";
+      puce.className = "seller-role-connexion";
+      var banniere = document.getElementById("seller-admin-banner");
+      if (banniere && banniere.parentNode) banniere.parentNode.insertBefore(puce, banniere.nextSibling);
+      else document.body.insertBefore(puce, document.body.firstChild);
+    }
+    var email = origine.indexOf(":") !== -1 ? origine.slice(origine.indexOf(":") + 1) : "";
+    puce.innerHTML = '<i class="fa-solid fa-user-tag" aria-hidden="true"></i> Connecté avec les droits <strong>vendeur</strong>' + (email ? ' (' + escapeHtml(email) + ')' : '') +
+      '<span> · Annuler une commande payée, modifier un avis ou supprimer un frais : ouvrez la console depuis la page Administration.</span>';
+  }
+
   window.surConnexionVendeur_ = function (jeton) {
     sellerState.iaCode = jeton;
+    afficherRoleConnexion_(jeton);
     chargerParametresVendeur_();
     if (typeof chargerCodesBarres_ === "function") chargerCodesBarres_();
   };
@@ -30097,6 +30265,7 @@
     return noms[Number(p[1]) - 1] + " " + String(p[0]).slice(2);
   }
   function tracerActivite_(id, type, labels, jeux) {
+    if (typeof Chart !== "undefined" && Chart.defaults && Chart.defaults.font) Chart.defaults.font.family = getComputedStyle(document.body).fontFamily || "Montserrat, Arial, sans-serif";
     var canvas = document.getElementById(id);
     if (!canvas || typeof Chart === "undefined") return;
     sellerState.activeCharts = sellerState.activeCharts || {};
@@ -31361,6 +31530,10 @@ notifsEtat_.minuteur = setInterval(function () { if (!document.hidden) chargerNo
       bouton.innerHTML = '<i class="fa-solid ' + e.icone + '" aria-hidden="true"></i><span class="seller-navlat-titre">' + e.titre + '</span><span class="seller-navlat-pastille" hidden></span>';
       bouton.addEventListener("click", function () {
         activerRubriqueNavLat_(instance, e.cle, true);
+        // R-19 : la rubrique CLIQUÉE reste surlignée pendant le défilement
+        // (une rubrique courte en bas de page n'atteint jamais le haut : le
+        // suivi du défilement remettait la précédente en surbrillance).
+        instance.choixClicJusqua = Date.now() + 1500;
         if (racine.classList.contains("is-empile")) { var v = racine.querySelector('.seller-navlat-volet[data-cle="' + e.cle + '"]'); if (v) v.scrollIntoView({ behavior: "smooth", block: "start" }); }
       });
       nav.appendChild(bouton);
@@ -31378,6 +31551,7 @@ notifsEtat_.minuteur = setInterval(function () { if (!document.hidden) chargerNo
     var enAttente = false;
     window.addEventListener("scroll", function () {
       if (enAttente || !racine.classList.contains("is-empile") || !racine.offsetParent) return;
+      if (instance.choixClicJusqua && Date.now() < instance.choixClicJusqua) return;
       enAttente = true;
       window.requestAnimationFrame(function () {
         enAttente = false;
@@ -34628,8 +34802,8 @@ function exporterFinancesUI_(format) {
         tableau("Ventes par produit et par mois (quantités)", ["Produit"].concat(mois, ["Total", "Chiffre"]), ventes, "Aucune vente sur la période.") +
         tableau("À commander aux fournisseurs (pour " + a.couvertureMois + " mois de ventes)", ["Produit", "Ventes / mois", "Tendance", "Stock", "Mois de stock", "À commander"], appro, "Aucune vente sur la période.") +
         tableau("Commandes par groupe / unité", ["Groupe / unité", "Commandes"], groupes, "Aucune commande d'unité.") +
-        '<h3>Groupes / unités sans commande (' + (a.groupesAbsents || []).length + ')</h3><p class="seller-field-hint">' + ((a.groupesAbsents || []).map(pvVEsc).join(" · ") || "Tous les groupes connus ont commandé.") + '</p>' +
-        '<h3>Référents sans commande sur la période (' + a.absents.length + ')</h3><p class="seller-field-hint">' + (a.absents.map(function (x) { return pvVEsc(x.nom + (x.groupe ? " (" + x.groupe + ")" : "")); }).join(" · ") || "Tous ont commandé.") + '</p>' +
+        '<h3>Groupes / unités sans commande (' + (a.groupesAbsents || []).length + ')</h3><p class="seller-field-hint">' + ((a.groupesAbsents || []).map(pvVEsc).join(" · ") || (a.groupes && a.groupes.length ? "Tous les groupes connus ont commandé." : "Aucune commande d'unité sur la période : rien à comparer.")) + '</p>' +
+        '<h3>Référents sans commande sur la période (' + a.absents.length + ')</h3><p class="seller-field-hint">' + (a.absents.map(function (x) { return pvVEsc(x.nom + (x.groupe ? " (" + x.groupe + ")" : "")); }).join(" · ") || (a.nbCommandes ? "Tous ont commandé." : "Aucune commande sur la période.")) + '</p>' +
         tableau("Quantités inhabituelles (à vérifier : erreur ou mésusage ?)", ["Commande", "Groupe / unité", "Produit", "Quantité"], inhab, "Rien d'inhabituel sur la période.");
       var bouton = document.getElementById("pv-analyse-csv");
       if (bouton) bouton.addEventListener("click", pvExporterAnalyseCsv);

@@ -5484,6 +5484,10 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
       bouton.innerHTML = '<i class="fa-solid ' + e.icone + '" aria-hidden="true"></i><span class="seller-navlat-titre">' + e.titre + '</span><span class="seller-navlat-pastille" hidden></span>';
       bouton.addEventListener("click", function () {
         activerRubriqueNavLat_(instance, e.cle, true);
+        // R-19 : la rubrique CLIQUÉE reste surlignée pendant le défilement
+        // (une rubrique courte en bas de page n'atteint jamais le haut : le
+        // suivi du défilement remettait la précédente en surbrillance).
+        instance.choixClicJusqua = Date.now() + 1500;
         if (racine.classList.contains("is-empile")) { var v = racine.querySelector('.seller-navlat-volet[data-cle="' + e.cle + '"]'); if (v) v.scrollIntoView({ behavior: "smooth", block: "start" }); }
       });
       nav.appendChild(bouton);
@@ -5501,6 +5505,7 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
     var enAttente = false;
     window.addEventListener("scroll", function () {
       if (enAttente || !racine.classList.contains("is-empile") || !racine.offsetParent) return;
+      if (instance.choixClicJusqua && Date.now() < instance.choixClicJusqua) return;
       enAttente = true;
       window.requestAnimationFrame(function () {
         enAttente = false;
