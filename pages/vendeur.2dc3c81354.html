@@ -12595,12 +12595,11 @@
   .seller-ia-agent pre { margin: 4px 0 0; white-space: pre-wrap; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--seller-muted); }
   .seller-ia-agent.est-echec { border-left: 3px solid #b3261e; }
 
-  /* Notifications : sur grand ecran le panneau REDUIT l'interface (comme ChatGDB)
-     au lieu de la recouvrir ; sur tablette/telephone il reste un tiroir avec fond. */
+  /* Notifications (V-06) : le panneau glisse PAR-DESSUS la page sur tous les
+     ecrans. Il ne la reduit plus (ca decalait tout et creait un defilement
+     horizontal). Grand ecran : fond transparent, un clic a cote referme. */
   @media (min-width: 1025px) {
-    body.seller-notifs-ouvert { padding-right: min(400px, 100vw); transition: padding-right 0.25s ease; }
-    .seller-notifs-fond { display: none; }
-    .seller-notifs { box-shadow: -4px 0 16px rgba(0, 7, 97, 0.10); }
+    .seller-notifs-fond { background: transparent; }
   }
 
   /* Liens internes dans les reponses de ChatGDB + fiches client */
@@ -13769,25 +13768,25 @@
       <section id="seller-tab-articles" class="seller-tab-panel">
         <div class="seller-panel">
           <div class="seller-panel-header">
-            <h2>Articles regroupés par catégorie et nom</h2>
+            <h2>Articles regroupés par rayon et nom</h2>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="seller-secondary-button" onclick="ouvrirRayonsDepuisArticles_()" title="Architecture des rayons (rayon, produit, variante)"><i class="fa-solid fa-diagram-project"></i> Rayons</button>
               <button type="button" class="seller-secondary-button" onclick="ouvrirMenuCatalogue(event)" title="Choisir un type de catalogue à générer"><i class="fa-solid fa-file-pdf"></i> Catalogue <i class="fa-solid fa-caret-down" style="margin-left:4px;"></i></button>
             </div>
           </div>
           <div class="seller-toolbar">
-            <input id="seller-search" type="search" aria-label="Rechercher un article" placeholder="Rechercher categorie, article, option, ID..." oninput="filtrerArticlesVendeur()">
+            <input id="seller-search" type="search" aria-label="Rechercher un article" placeholder="Rechercher un rayon, un article, une option, un ID…" oninput="filtrerArticlesVendeur()">
             <select id="seller-status-filter" aria-label="Filtrer par statut" onchange="filtrerArticlesVendeur()">
               <option value="tous">Tous les statuts</option>
               <option value="Actif">Actifs</option>
               <option value="Inactif">Inactifs</option>
-              <option value="Archive">Archives</option>
-              <option value="alerte">Stock bas (sous le seuil)</option>
+              <option value="Archive">Archivés</option>
+              <option value="alerte">Stock bas (sous le seuil, hors archivés)</option>
             </select>
-            <select id="seller-axe-tri" aria-label="Regrouper les articles par" onchange="changerAxeTriVendeur(this.value)" title="Change le regroupement des onglets ci-dessous, et donc ce sur quoi porte le glisser-deposer">
+            <select id="seller-axe-tri" aria-label="Regrouper les articles par" onchange="changerAxeTriVendeur(this.value)" title="Change le regroupement des onglets ci-dessous, et donc ce sur quoi porte le glisser-déposer">
               <option value="categorie">Regrouper par rayon</option>
-              <option value="lieux">Regrouper par lieu</option>
-              <option value="unites">Regrouper par type d'unite</option>
+              <option value="lieux">Regrouper par groupe</option>
+              <option value="unites">Regrouper par type d'unité</option>
             </select>
             <select id="seller-ordre-articles" aria-label="Ordre des articles" onchange="changerOrdreArticlesVendeur_(this.value)" title="Ordre d'affichage des articles dans chaque onglet">
               <option value="boutique">Ordre : comme dans la boutique (modifiable)</option>
@@ -17587,6 +17586,8 @@
     optionsHost.appendChild(actionsRow);
     if (addRow) optionsHost.appendChild(addRow);
     Array.prototype.forEach.call(select.options, function (option, index) {
+      // V-26 : pas de case vide (option sans valeur, ex. rayon vide en base).
+      if (!String(option.value || "").trim()) return;
       var optionId = selectId + "-option-" + index;
       var row = document.createElement("label");
       row.className = "seller-multi-option";
@@ -22283,7 +22284,11 @@
   function ordonnerGroupesArticles_(groupes) {
     var mode = sellerState.ordreArticles || "boutique";
     if (mode === "boutique") return groupes.slice().sort(comparerOrdreBoutique_);
-    if (mode === "nom") return groupes;
+    // V-20 : tri alphabétique à la française sur le NOM seul (avant :
+    // rayon + nom, d'où « Carnet de Chant » avant « Bague »).
+    if (mode === "nom") return groupes.slice().sort(function (a, b) {
+      return String(a.nom || "").localeCompare(String(b.nom || ""), "fr", { sensitivity: "base", ignorePunctuation: true }) || String(a.categorie || "").localeCompare(String(b.categorie || ""), "fr", { sensitivity: "base" });
+    });
     var stock = function (g) { return g.variants.reduce(function (t, v) { return t + Number(v.stock || 0); }, 0); };
     var prixMin = function (g) { return g.variants.reduce(function (m, v) { return Math.min(m, Number(v.prix || 0)); }, Infinity); };
     var cmp = {
@@ -22346,7 +22351,9 @@
       ].join(" ").toLowerCase();
       var okRecherche = !recherche || texte.indexOf(recherche) !== -1;
       var okStatut = statut === "tous" || article.statut === statut;
-      if (statut === "alerte") okStatut = Number(article.stock) <= Number(article.stockAlerte);
+      // V-20 : « Stock bas » ne montre plus les variantes archivées (ni inactives) :
+      // même règle que les alertes de la carte (compterAlertesVariantes_).
+      if (statut === "alerte") okStatut = article.statut === "Actif" && Number(article.stock) <= Number(article.stockAlerte);
       // "commun" (article sans restriction) reste dans la liste : le rendu le
       // range a part, dans une section repliable (rendreArticlesGroupes).
       var relationAxe = relationArticleAxe_(article, champAxe, valeurActive);
@@ -22551,7 +22558,9 @@
         '<span class="seller-card-check" aria-hidden="true"><i class="fa-solid fa-check"></i></span>',
         etiquetteActive ? '<span class="product-card-badge">' + escapeHtml(etiquetteActive.etiquette) + '</span>'
           : (etiquetteExpiree ? '<span class="product-card-badge is-expiree" title="Étiquette expirée le ' + escapeHtml(String(etiquetteExpiree.etiquetteExpiration || "").slice(0, 10)) + ' : plus affichée côté client">' + escapeHtml(etiquetteExpiree.etiquette) + ' · expirée</span>' : ''),
-        '<img src="' + escapeHtml(getDriveThumbnail(premiereVariante.lien)) + '" alt="" loading="lazy" onerror="this.classList.add(\'is-broken\')">',
+        // V-20 : même image que la carte côté client (image générale du produit
+        // si elle existe, sinon la photo de la première variante).
+        '<img src="' + escapeHtml(getDriveThumbnail((group.variants.filter(function (v) { return v.imageGenerale; })[0] || {}).imageGenerale || premiereVariante.lien)) + '" alt="" loading="lazy" onerror="this.classList.add(\'is-broken\')">',
         '</div>',
         '<div class="seller-product-card-content">',
         '<p class="seller-product-card-meta">' + escapeHtml(group.categorie) + '</p>',
@@ -22645,8 +22654,8 @@
           } },
           { label: "Paramètres du produit", icone: "fa-gear", action: function () { ouvrirParametresProduit(group.nom, group.categorie); } },
           { separateur: true },
-          { label: "Avancer dans la boutique", icone: "fa-arrow-left", action: function () { deplacerProduitDUnCran_(group, -1); } },
-          { label: "Reculer dans la boutique", icone: "fa-arrow-right", action: function () { deplacerProduitDUnCran_(group, 1); } },
+          { label: "Placer plus tôt dans la boutique", icone: "fa-arrow-up", action: function () { deplacerProduitDUnCran_(group, -1); } },
+          { label: "Placer plus tard dans la boutique", icone: "fa-arrow-down", action: function () { deplacerProduitDUnCran_(group, 1); } },
           { separateur: true },
           { label: "Dupliquer" + (premierRayon ? ' dans "' + premierRayon + '"' : ""), icone: "fa-copy", action: function () {
             if (premierRayon) dupliquerProduitDansRayonUI(group.nom, premierRayon);
@@ -24224,7 +24233,7 @@
   // glisser-depose des rayons, mais applique a UNE variante.
   function ouvrirDialogueAffecterVariante(data, axe, valeur, libelle) {
     fermerDialogueImage();
-    var libelleAxe = axe === "lieux" ? "lieu" : "type d'unite";
+    var libelleAxe = axe === "lieux" ? "groupe" : "type d'unité";
     var overlay = document.createElement("div");
     overlay.className = "seller-move-dialog-overlay";
     overlay.innerHTML = [
@@ -24547,7 +24556,7 @@
       '<label><span>Statut</span><select data-champ="statut">',
       '<option value="Actif"' + (variante.statut === "Actif" ? " selected" : "") + '>Actif</option>',
       '<option value="Inactif"' + (variante.statut === "Inactif" ? " selected" : "") + '>Inactif</option>',
-      '<option value="Archive"' + (variante.statut === "Archive" ? " selected" : "") + '>Archive</option>',
+      '<option value="Archive"' + (variante.statut === "Archive" ? " selected" : "") + '>Archivé</option>',
       '</select></label>',
       '</div>',
       '<div class="seller-variant-ordre">' +
@@ -25854,7 +25863,7 @@
           { label: "Modifier", icone: "fa-pen", action: function () { ouvrirFormulaireArticle(article); } },
           { label: "Archiver", icone: "fa-box-archive", action: function () { archiverArticle(article); } },
           { separateur: true },
-          { label: "Supprimer definitivement", icone: "fa-trash", danger: true, action: function () { supprimerArticleDirect(article.id); } }
+          { label: "Supprimer définitivement", icone: "fa-trash", danger: true, action: function () { supprimerArticleDirect(article.id); } }
         ]);
         return;
       }
@@ -25924,7 +25933,7 @@
       .dupliquerProduitDansRayon(nomProduit, rayon);
   }
 
-  var LIBELLE_AXE_VENDEUR = { categorie: "rayon", lieux: "lieu", unites: "type d'unite" };
+  var LIBELLE_AXE_VENDEUR = { categorie: "rayon", lieux: "groupe", unites: "type d'unité" };
 
   // Glisser-deposer un produit sur un onglet rayon/lieu/unite : on demande
   // toujours si c'est un DEPLACEMENT (retire de l'ancienne valeur) ou une
@@ -26148,12 +26157,12 @@
     overlay.innerHTML = [
       '<div class="seller-move-dialog">',
       '<h3>' + escapeHtml(nomProduit) + '</h3>',
-      '<p>Deplacer ou dupliquer ce produit : ' + libelleAxe + ' <strong>' + escapeHtml(source) + '</strong> &rarr; <strong>' + escapeHtml(cible) + '</strong> ?</p>',
-      '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Dupliquer ne cree jamais un 2e article ni un 2e stock : c\'est le meme produit, juste visible aux deux endroits.</p>',
+      '<p>Déplacer ou dupliquer ce produit : ' + libelleAxe + ' <strong>' + escapeHtml(source) + '</strong> &rarr; <strong>' + escapeHtml(cible) + '</strong> ?</p>',
+      '<p class="seller-move-dialog-hint"><i class="fa-solid fa-circle-info"></i> Dupliquer ne crée jamais un 2e article ni un 2e stock : c\'est le même produit, juste visible aux deux endroits.</p>',
       '<div class="seller-move-dialog-actions">',
       '<button type="button" class="seller-secondary-button" data-action="annuler">Annuler</button>',
       '<button type="button" class="seller-secondary-button" data-action="dupliquer"><i class="fa-solid fa-copy"></i> Dupliquer</button>',
-      '<button type="button" class="seller-confirm-button" data-action="deplacer"><i class="fa-solid fa-arrow-right"></i> Deplacer</button>',
+      '<button type="button" class="seller-confirm-button" data-action="deplacer"><i class="fa-solid fa-arrow-right"></i> Déplacer</button>',
       '</div>',
       '</div>'
     ].join("");
@@ -26312,7 +26321,7 @@
   window.genererCatalogueClientTelechargeable = genererCatalogueClientTelechargeable;
 
   function supprimerRayonUI(nomRayon) {
-    if (!confirm('Supprimer le rayon "' + nomRayon + '" ? Les produits qui appartiennent aussi a un autre rayon resteront visibles la-bas.')) return;
+    if (!confirm('Supprimer le rayon "' + nomRayon + '" ? Les produits qui appartiennent aussi à un autre rayon resteront visibles là-bas.')) return;
     afficherChargement(true);
     google.script.run
       .withSuccessHandler(function (dashboard) {
@@ -27843,7 +27852,11 @@
     document.getElementById("article-form").reset();
     document.getElementById("seller-form-error").textContent = "";
     
-    var titre = article.id ? "Édition de l'élément " + (article.nom || "") : "Nouvelle variante";
+    // V-26 : « Nouvel article » pour un produit neuf ; « Nouvelle variante »
+    // seulement quand on ajoute une variante à un produit existant.
+    var titre = article.id ? "Édition de l'élément " + (article.nom || "")
+      : article.nom ? "Nouvelle variante de « " + article.nom + " »" : "Nouvel article";
+    sellerState.confirmeSansImage_ = false;
     document.getElementById("article-form-title").textContent = titre;
     
     document.getElementById("article-id").value = article.id || "";
@@ -28191,6 +28204,17 @@
       : (partenaire && !/^https?:\/\/[^\s]+$/i.test(urlPartenaire.trim())) ? "L'adresse du partenaire doit commencer par https://"
       : "";
     if (manque) { if (erreurForm) erreurForm.textContent = manque; return; }
+    // V-26 : un produit NEUF sans image est signalé (une variante d'un produit
+    // existant retombe sur l'image générale, pas besoin de prévenir). Second
+    // clic sur « Enregistrer » = on confirme.
+    var nomSaisi = document.getElementById("article-nom").value.trim().toLowerCase();
+    var produitExistant = ((sellerState.dashboard && sellerState.dashboard.articles) || []).some(function (a) { return String(a.nom || "").trim().toLowerCase() === nomSaisi; });
+    if (!document.getElementById("article-id").value && !sellerState.groupEdit && !partenaire && !produitExistant
+      && !document.getElementById("article-lien").value.trim() && !sellerState.confirmeSansImage_) {
+      sellerState.confirmeSansImage_ = true;
+      if (erreurForm) erreurForm.textContent = "Aucune image : l'article s'affichera sans photo dans la boutique. Ajoutez une image, ou cliquez de nouveau sur « Enregistrer » pour continuer sans.";
+      return;
+    }
     if (erreurForm) erreurForm.textContent = "";
 
     var payload = {
@@ -28239,7 +28263,7 @@
         rendreClients(dashboard.clients || []);
         rendreAlertesStock(dashboard.alertesStock || []);
         rendreComptes(dashboard);
-        afficherMessageVendeur(partenaire ? "Article partenaire enregistré : les clients seront renvoyés chez lui." : (isGroupEdit ? "Paramètres appliqués aux variantes" : "Variante enregistrée avec succès"), "success");
+        afficherMessageVendeur(partenaire ? "Article partenaire enregistré : les clients seront renvoyés chez lui." : (isGroupEdit ? "Paramètres appliqués aux variantes" : (payload.id ? "Modification enregistrée" : (produitExistant ? "Variante ajoutée" : "Article créé"))), "success");
       })
       .withFailureHandler(function (error) {
         afficherMessageVendeur("Échec de l'enregistrement : " + getErrorMessage(error) + ". Rouvrez la fiche et réessayez.", "error");
@@ -28380,7 +28404,7 @@
   // la variante est remise a sa place avec un message d'erreur.
   function supprimerArticleDirect(id, apresSucces, fermerAvant) {
     if (!id) return;
-    if (!confirm("Supprimer definitivement cette variante ? Cette action retire la ligne de la base articles.")) return;
+    if (!confirm("Supprimer définitivement cette variante ? Cette action retire la ligne de la base articles.")) return;
 
     if (fermerAvant && typeof apresSucces === "function") {
       apresSucces();
@@ -31017,7 +31041,7 @@ function majNotificationsLocales_(dashboard) {
       id: "cmd-" + c.Reference,
       type: "commande",
       titre: (terminee ? "Commande traitée · " : "Nouvelle commande · ") + c.Reference,
-      detail: [c.Prenom, c.Nom].filter(Boolean).join(" ") + (c.Ville ? " · " + c.Ville : "") + (montant !== null && montant !== undefined ? " · " + Number(montant).toFixed(2) + " €" : ""),
+      detail: [c.Prenom, c.Nom].filter(Boolean).join(" ") + (c.Ville ? " · " + c.Ville : "") + (montant !== null && montant !== undefined ? " · " + Number(montant).toFixed(2).replace(".", ",") + " €" : ""),
       date: c.Date,
       reference: c.Reference,
       gravite: terminee ? "ok" : "alerte"
@@ -31137,7 +31161,7 @@ function ouvrirNotifs_() {
   notifsEtat_.ouvert = true;
   // Un seul panneau lateral a la fois : ChatGDB se referme.
   if (typeof fermerPanneauIA_ === "function") fermerPanneauIA_();
-  // Grand ecran : l'interface est REDUITE (comme avec ChatGDB), pas recouverte.
+  // Le panneau recouvre la page (V-06), il ne la reduit plus.
   document.body.classList.add("seller-notifs-ouvert");
   document.getElementById("seller-notifs").classList.add("is-ouvert");
   document.getElementById("seller-notifs-fond").classList.add("is-ouvert");
