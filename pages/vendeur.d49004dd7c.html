@@ -13244,6 +13244,35 @@
   .seller-variante-rapide-aide { margin: 0; font-size: 12px; color: var(--seller-muted, #5b5f7a); }
   @media (max-width: 640px) { .seller-variante-rapide-champs { grid-template-columns: 1fr 1fr; } .seller-variante-rapide-champs label:first-child { grid-column: 1 / -1; } }
 </style>
+<style>
+  /* N-02 : commande annulée, frise remplacée par un message. */
+  .seller-order-status-close { margin: 4px 0 8px; padding: 10px 14px; border-radius: var(--radius-field, 8px); background: #f6f6f8; color: var(--seller-muted, #5b5f7a); font-size: 14px; }
+  .seller-order-status-close i { margin-right: 6px; color: #a11; }
+</style>
+<style>
+  /* N-09 (17/12/2026) : groupes d'alertes de stock par produit (R-16), qui
+     n'avaient aucune mise en page : triangle du navigateur + chevron, contenu
+     empilé sur 4 lignes. Même carte que les alertes simples, repliable. */
+  .seller-stock-alert-groupe { width: 100%; box-sizing: border-box; background: var(--theme-warning-bg); border: 2px solid #e8d6a3; border-radius: var(--radius-compact); margin: 0 0 8px; }
+  .seller-stock-alert-groupe.is-critical { background: #fff5f5; border-color: #e53935; }
+  #dashboard-stock-alerts .seller-stock-alert-groupe { background: var(--theme-white); border: 1px solid var(--theme-line); border-radius: 10px; margin-bottom: 10px; }
+  #dashboard-stock-alerts .seller-stock-alert-groupe.is-critical { border-color: #e8a3a3; }
+  .seller-stock-alert-groupe > summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; min-height: 60px; padding: 10px 16px; list-style: none; cursor: pointer; color: var(--seller-blue); font-family: var(--font-body); }
+  .seller-stock-alert-groupe > summary::-webkit-details-marker { display: none; }
+  .seller-stock-alert-groupe > summary::marker { content: ""; }
+  .seller-stock-alert-groupe > summary:hover { background: rgba(200, 162, 74, 0.08); border-radius: inherit; }
+  .seller-stock-alert-groupe > summary:focus-visible { outline: 3px solid var(--seller-gold); outline-offset: -3px; border-radius: inherit; }
+  .seller-stock-alert-groupe.is-critical .seller-stock-alert-icon { color: #e53935; background: #ffebee; }
+  .seller-stock-alert-chevron { color: var(--seller-muted); transition: transform .2s ease; }
+  .seller-stock-alert-groupe[open] .seller-stock-alert-chevron { transform: rotate(180deg); }
+  .seller-stock-alert-variantes { display: grid; gap: 6px; padding: 0 12px 12px 70px; }
+  .seller-stock-alert-variantes .seller-stock-alert.is-compacte, #dashboard-stock-alerts .seller-stock-alert-variantes .seller-stock-alert.is-compacte { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; min-height: 0; padding: 6px 12px; margin: 0; background: var(--seller-white, #fff); border-width: 1px; }
+  .seller-stock-alert-variantes .seller-stock-alert.is-compacte .seller-stock-alert-icon { width: 26px; height: 26px; font-size: 12px; box-shadow: none; }
+  .seller-stock-alert-variantes .seller-stock-alert.is-compacte .seller-stock-alert-copy strong { font-size: 14px; font-weight: 500; }
+  .seller-stock-alert-variantes .seller-stock-alert.is-compacte .seller-stock-alert-count { grid-auto-flow: column; align-items: baseline; gap: 6px; }
+  .seller-stock-alert-variantes .seller-stock-alert.is-compacte .seller-stock-alert-count b { font-size: 15px; }
+  @media (max-width: 640px) { .seller-stock-alert-variantes { padding-left: 12px; } }
+</style>
 
   <script>
   // TELEPHONE : zones tactiles decalees. La page tourne dans des iframes
@@ -14475,7 +14504,7 @@
       </div>
       </fieldset>
 
-      <fieldset class="seller-form-section" data-form-section="prix" id="article-partenaire-section">
+      <fieldset class="seller-form-section" data-form-section="partenaire" id="article-partenaire-section">
       <legend><i class="fa-solid fa-arrow-up-right-from-square"></i> Boutique partenaire</legend>
       <p class="seller-form-section-hint">Jamais vendu ici : le client est envoyé chez le partenaire au lieu d'ajouter l'article au panier. Aucun prix ni stock n'est décompté.</p>
       <div class="seller-form-grid">
@@ -14627,14 +14656,14 @@
         <h3 class="seller-order-window-subtitle">Faire avancer le statut</h3>
         <nav class="seller-order-status-steps" id="seller-order-status-steps" aria-label="Statut de la commande"></nav>
 
-        <label class="seller-order-status-notify">
+        <label class="seller-order-status-notify" id="seller-order-status-notify-label">
           <input type="checkbox" id="seller-order-status-notify" checked>
           Notifier le client par e-mail (timeline de suivi)
         </label>
 
         <div class="seller-order-window-actions">
           <button type="button" class="seller-danger-button" data-action="order-cancel-detail" title="Annule la commande après confirmation : le stock est réintégré"><i class="fa-solid fa-ban"></i> Annuler la commande…</button>
-          <button type="button" class="seller-confirm-button" onclick="validerStatutCommande()"><i class="fa-solid fa-floppy-disk"></i> Enregistrer le statut</button>
+          <button type="button" class="seller-confirm-button" id="seller-order-status-save" onclick="validerStatutCommande()"><i class="fa-solid fa-floppy-disk"></i> Enregistrer le statut</button>
         </div>
       </div>
     </div>
@@ -25231,15 +25260,45 @@
      vers les PANNEAUX LATERAUX, qui ont leurs propres gestionnaires poses
      dans rendrePanneauAxe(). */
 
+  // R-05 / N-03 (17/12/2026) : même contrôle que le grand et le petit
+  // formulaire, avant tout envoi (le serveur refuse aussi) : prix ≥ 0, stock
+  // entier ≥ 0, nom de variante non vide et unique dans le produit. Un nom
+  // inchangé n'est pas contrôlé (des doublons anciens ne bloquent pas la
+  // modification d'un prix).
+  function motifRefusVariante_(articleId, modifications) {
+    var m = modifications || {};
+    var actuel = trouverArticle(articleId) || {};
+    var rempli = function (v) { return v !== undefined && v !== null && v !== ""; };
+    var nombre = function (v) { return Number(String(v).replace(",", ".")); };
+    if (rempli(m.prix)) {
+      var prix = nombre(m.prix);
+      if (isNaN(prix) || prix < 0) return { champ: "prix", texte: "Le prix ne peut pas être négatif", remettre: actuel.prix };
+    }
+    if (rempli(m.stock)) {
+      var stock = nombre(m.stock);
+      if (isNaN(stock) || stock < 0) return { champ: "stock", texte: "Le stock ne peut pas être négatif", remettre: Number(actuel.stock || 0) };
+      if (Math.floor(stock) !== stock) return { champ: "stock", texte: "Le stock doit être un nombre entier", remettre: Number(actuel.stock || 0) };
+    }
+    if (m.description !== undefined && String(m.description).trim() !== String(actuel.description || "").trim()) {
+      var nom = String(m.description).trim();
+      var soeurs = ((sellerState.dashboard && sellerState.dashboard.articles) || []).filter(function (a) {
+        return a !== actuel && String(a.id) !== String(articleId) && a.nom === actuel.nom && (a.categorie || "") === (actuel.categorie || "");
+      });
+      if (!nom && soeurs.length) return { champ: "description", texte: "Le nom de la variante ne peut pas être vide", remettre: actuel.description || "" };
+      if (nom && soeurs.some(function (a) { return String(a.description || "").trim().toLowerCase() === nom.toLowerCase(); })) {
+        return { champ: "description", texte: "Une autre variante de ce produit s'appelle déjà « " + nom + " »", remettre: actuel.description || "" };
+      }
+    }
+    return null;
+  }
+
   function enregistrerVarianteRapide(articleId, modifications, ligne, rowNumber, reperage) {
-    // R-05 (V-32) : stock négatif refusé avant tout envoi (le serveur refuse aussi).
-    if (modifications && modifications.stock !== undefined && modifications.stock !== null && modifications.stock !== ""
-      && Number(String(modifications.stock).replace(",", ".")) < 0) {
-      afficherMessageVendeur("Le stock ne peut pas être négatif : valeur non enregistrée.", "error");
-      var champStock = ligne && ligne.querySelector ? ligne.querySelector('input[data-champ="stock"], input[name="stock"]') : null;
-      var actuel = trouverArticle(articleId);
-      if (champStock && actuel) champStock.value = Number(actuel.stock || 0);
-      if (ligne) ligne.classList.remove("is-saving");
+    var refus = motifRefusVariante_(articleId, modifications);
+    if (refus) {
+      afficherMessageVendeur(refus.texte + " : valeur non enregistrée.", "error");
+      var champ = ligne && ligne.querySelector ? ligne.querySelector('[data-champ="' + refus.champ + '"]') : null;
+      if (champ && refus.remettre !== undefined) champ.value = refus.remettre;
+      if (ligne) ligne.classList.remove("is-saving", "is-dirty");
       return;
     }
     // Calcule AVANT l'envoi (le tableau de bord porte encore l'etat d'avant) :
@@ -27508,9 +27567,14 @@
     var commande = (sellerState.commandes || []).find(function (c) { return c.Reference === reference; });
     if (!commande) return;
 
-    var statutActuel = commande.Traitement || "A traiter";
-    if (SELLER_STATUTS_ORDRE_JS.indexOf(statutActuel) === -1) statutActuel = "A traiter";
-    sellerState.commandeStatutEnEdition = { reference: reference, statutSelectionne: statutActuel, statutEnregistre: statutActuel };
+    // N-02 (17/12/2026) : une commande annulée (ou annulée faute de paiement)
+    // est close. Auparavant son statut était ramené à « À traiter » ici, si
+    // bien que la frise proposait de l'expédier et que « Annuler la commande… »
+    // réapparaissait. Le serveur refuse aussi tout changement.
+    var statutBrut = commande.Traitement || "A traiter";
+    var commandeClose = statutBrut === "Annulee" || statutBrut === PAIEMENT_STATUT_EXPIRE_JS;
+    var statutActuel = SELLER_STATUTS_ORDRE_JS.indexOf(statutBrut) === -1 ? "A traiter" : statutBrut;
+    sellerState.commandeStatutEnEdition = { reference: reference, statutSelectionne: statutActuel, statutEnregistre: statutActuel, close: commandeClose, statutBrut: statutBrut };
 
     var destinataire = [commande.Prenom, commande.Nom].filter(Boolean).join(" ") || commande.Email || "Client";
     var adresse = [commande.Adresse, [commande.CodePostal, commande.Ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -27552,7 +27616,7 @@
 
     var boutonAnnuler = document.querySelector('[data-action="order-cancel-detail"]');
     if (boutonAnnuler) {
-      var estAnnulable = statutActuel !== "Annulee" && statutActuel !== "Traitee";
+      var estAnnulable = !commandeClose && statutBrut !== "Traitee";
       boutonAnnuler.style.display = estAnnulable ? "" : "none";
       boutonAnnuler.onclick = function () { annulerCommandeVendeur(reference); };
     }
@@ -27980,6 +28044,19 @@
   function rendreEtapesStatutCommande() {
     var host = document.getElementById("seller-order-status-steps");
     if (!host || !sellerState.commandeStatutEnEdition) return;
+    var close = Boolean(sellerState.commandeStatutEnEdition.close);
+    ["seller-order-status-notify-label", "seller-order-status-save"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.hidden = close;
+    });
+    if (close) {
+      var expiree = sellerState.commandeStatutEnEdition.statutBrut === PAIEMENT_STATUT_EXPIRE_JS;
+      host.innerHTML = '<p class="seller-order-status-close"><i class="fa-solid fa-ban" aria-hidden="true"></i> ' +
+        (expiree ? "Commande annulée automatiquement (paiement non abouti)" : "Commande annulée") +
+        " : son statut ne peut plus changer. Les articles ont été remis en stock.</p>";
+      return;
+    }
+    if (host.querySelector(".seller-order-status-close")) host.innerHTML = "";
     var n = SELLER_STATUTS_ORDRE_JS.length;
     var indexSelectionne = Math.max(0, SELLER_STATUTS_ORDRE_JS.indexOf(sellerState.commandeStatutEnEdition.statutSelectionne));
     var premiere = !host.querySelector(".seller-order-status-fill");
@@ -28045,7 +28122,7 @@
   window.fermerFenetreStatutCommande = fermerFenetreStatutCommande;
 
   function validerStatutCommande() {
-    if (!sellerState.commandeStatutEnEdition) return;
+    if (!sellerState.commandeStatutEnEdition || sellerState.commandeStatutEnEdition.close) return;
     var reference = sellerState.commandeStatutEnEdition.reference;
     var statut = sellerState.commandeStatutEnEdition.statutSelectionne;
     var notifier = document.getElementById("seller-order-status-notify").checked;
