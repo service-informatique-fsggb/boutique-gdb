@@ -28749,12 +28749,17 @@
   function ouvrirSuppressionVariantesEnLot_() {
     var variantes = variantesDuProduitCourant();
     if (!variantes.length) return;
+    // N-10 (17/12/2026) : le raccourci « hors format Groupe … / … » ne sert
+    // qu'aux bandes de groupe/unité (au moins une variante à ce format) :
+    // ailleurs il cochait TOUTES les variantes d'un clic.
+    var formatGroupe = /^\s*Groupe\s.+\s\/\s.+/i;
+    var raccourciFormat = variantes.some(function (v) { return formatGroupe.test(v.description || ""); });
     var fond = document.createElement("div");
     fond.className = "seller-move-dialog-overlay";
     fond.innerHTML = '<div class="seller-move-dialog seller-lot-dialog" role="dialog" aria-modal="true">' +
       '<h3><i class="fa-solid fa-trash-can"></i> Supprimer plusieurs variantes</h3>' +
       '<p class="seller-move-dialog-hint">Cochez les variantes à supprimer <strong>définitivement</strong> (lignes retirées du classeur, sans retour possible). Pour seulement les retirer de la boutique, passez plutôt leur statut à « Archive ».</p>' +
-      '<div class="seller-lot-raccourcis"><button type="button" class="seller-secondary-button" data-l="format">Cocher celles hors format « Groupe … / … »</button>' +
+      '<div class="seller-lot-raccourcis">' + (raccourciFormat ? '<button type="button" class="seller-secondary-button" data-l="format">Cocher celles hors format « Groupe … / … »</button>' : '') +
       '<button type="button" class="seller-secondary-button" data-l="aucune">Tout décocher</button></div>' +
       '<div class="seller-lot-liste">' + variantes.map(function (v) {
         return '<label class="seller-lot-ligne"><input type="checkbox" value="' + escapeHtml(v.id) + '"> <span>' + escapeHtml(v.description || "(sans libellé)") + '</span>' +
@@ -28771,15 +28776,30 @@
       bouton.disabled = !n;
     }
     cases.forEach(function (c) { c.addEventListener("change", maj); });
-    fond.querySelector('[data-l="format"]').addEventListener("click", function () {
-      cases.forEach(function (c) { c.checked = !/^\s*Groupe\s.+\s\/\s.+/i.test(c.parentNode.querySelector("span").textContent); });
+    if (raccourciFormat) fond.querySelector('[data-l="format"]').addEventListener("click", function () {
+      cases.forEach(function (c) { c.checked = !formatGroupe.test(c.parentNode.querySelector("span").textContent); });
       maj();
     });
     fond.querySelector('[data-l="aucune"]').addEventListener("click", function () { cases.forEach(function (c) { c.checked = false; }); maj(); });
     fond.querySelector('[data-l="annuler"]').addEventListener("click", function () { fond.remove(); });
     bouton.addEventListener("click", function () {
       var ids = cases.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
-      if (!ids.length || !confirm("Supprimer définitivement " + ids.length + " variante(s) ? Cette action ne peut pas être annulée.")) return;
+      if (!ids.length) return;
+      // N-10 : même avertissement que la suppression à l'unité (R-04) pour
+      // les variantes déjà commandées, nommées dans la confirmation.
+      var commandees = ids.map(function (id) {
+        var refs = {};
+        ((sellerState.dashboard && sellerState.dashboard.lignesCommande) || []).forEach(function (l) {
+          if (String(l.ArticleID) === String(id) && l.Reference) refs[l.Reference] = true;
+        });
+        var n = Object.keys(refs).length, v = trouverArticle(id) || {};
+        return n ? "• " + (v.description || v.nom || id) + " : " + n + " commande" + (n > 1 ? "s" : "") : "";
+      }).filter(Boolean);
+      var message = "Supprimer définitivement " + ids.length + " variante" + (ids.length > 1 ? "s" : "") + " ? Cette action ne peut pas être annulée.";
+      if (commandees.length) message = "Attention : " + commandees.length + " de ces variantes figure" + (commandees.length > 1 ? "nt" : "") + " déjà dans des commandes :\n"
+        + commandees.slice(0, 8).join("\n") + (commandees.length > 8 ? "\n…" : "")
+        + "\n\nLes supprimer les retire du catalogue, des stocks et des statistiques ; les commandes passées gardent seulement leur nom. Pour les cacher sans rien perdre, passez plutôt leur statut à « Archive ».\n\n" + message;
+      if (!confirm(message)) return;
       bouton.disabled = true;
       afficherMessageVendeur("Suppression de " + ids.length + " variante(s)…", "chargement");
       google.script.run

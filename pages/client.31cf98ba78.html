@@ -7584,6 +7584,8 @@
   </script>
 </head>
 <body class="shop-body">
+  <!-- N-07 (T-12.02, 17/12/2026) : lien d'évitement, visible seulement au clavier (SCRIPT_Client_Finitions.html). -->
+  <a id="lien-aller-produits" class="lien-evitement" href="#articles-container">Aller aux produits</a>
   <div id="custom-alert" class="modal" role="dialog" aria-modal="true" aria-labelledby="alert-title">
     <div class="modal-content">
       <div id="alert-icon" class="alert-icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></div>
@@ -7740,7 +7742,7 @@
         <div class="product-field" role="group" aria-labelledby="product-quantity-label"><span id="product-quantity-label">Quantité</span>
           <div class="quantity-stepper">
             <button type="button" onclick="changerQuantiteProduit(-1)" aria-label="Retirer une unité"><i class="fa-solid fa-minus"></i></button>
-            <input id="product-quantity" type="number" min="1" value="1" aria-labelledby="product-quantity-label" oninput="majQuantiteProduit_()">
+            <input id="product-quantity" type="number" min="1" step="1" inputmode="numeric" value="1" aria-labelledby="product-quantity-label" oninput="majQuantiteProduit_()">
             <button type="button" onclick="changerQuantiteProduit(1)" aria-label="Ajouter une unité"><i class="fa-solid fa-plus"></i></button>
           </div>
           <small id="product-quantity-note" class="product-quantity-note" aria-live="polite"></small>
@@ -9821,6 +9823,9 @@
     // Quantite 0 ou negative : ramenee a 1 (le champ vide reste permis le
     // temps de la saisie). Auparavant « 0 » restait affiche (C-09).
     if (String(input.value).trim() !== "" && !(parseInt(input.value, 10) >= 1)) input.value = String(q);
+    // N-11 (C-09.05, 17/12/2026) : quantité décimale (« 2.5 ») ramenée à l'entier
+    // compté : le champ et le total disent la même chose.
+    if (String(input.value).trim() !== "" && String(input.value).trim() !== String(q)) input.value = String(q);
     var boutons = document.querySelectorAll("#product-modal .quantity-stepper button");
     if (boutons[0]) boutons[0].disabled = q <= 1;
     if (boutons[1]) { boutons[1].disabled = q >= max; boutons[1].title = q >= max ? "Stock maximum atteint (" + max + ")" : "Ajouter une unité"; }
@@ -10591,6 +10596,15 @@
     return isFinite(n) ? n : null;
   }
 
+  // N-05 (17/12/2026) : une commande annulée (ou dont le paiement a expiré)
+  // ne compte pas dans les montants « dépensés » ; une commande en attente de
+  // paiement compte (elle reste due). Même règle que getCustomerAccount (serveur).
+  function commandeAnnuleeOuExpiree_(commande) {
+    return [commande.StatutCommande, commande.Paiement, commande.Traitement].some(function (v) {
+      return /^(annul|expir)/.test(String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim());
+    });
+  }
+
   function montantCommande_(commande) {
     return montantCommandeOuNull_(commande) || 0;
   }
@@ -10663,7 +10677,7 @@
     var totalSpent = account.metriques ? Number(account.metriques.totalDepense) : 0;
     if (!account.metriques && account.commandes) {
       account.commandes.forEach(function (cmd) {
-        totalSpent += montantCommande_(cmd);
+        if (!commandeAnnuleeOuExpiree_(cmd)) totalSpent += montantCommande_(cmd);
       });
     }
 
@@ -10757,7 +10771,7 @@
 
       Object.keys(groupes).forEach(function(dest) {
         var cmds = groupes[dest];
-        var totalDest = cmds.reduce(function(s, c) { return s + montantCommande_(c); }, 0);
+        var totalDest = cmds.reduce(function(s, c) { return commandeAnnuleeOuExpiree_(c) ? s : s + montantCommande_(c); }, 0);
         historiqueHtml.push(
           '<section class="account-history-group">',
           '  <header class="account-history-group-head">',
@@ -16500,6 +16514,12 @@ function afficherErreurPaiement(message) {
     .shop-full-window-card { min-height: 100%; }
   }
 
+  /* ---- N-07 (17/12/2026) : lien d'évitement « Aller aux produits », hors écran tant qu'il n'a pas le focus ---- */
+  .lien-evitement { position: fixed; left: 12px; top: -80px; z-index: 10000; padding: 10px 14px; border-radius: var(--radius-field, 8px); background: var(--shop-white); color: var(--shop-blue); font-weight: 600; text-decoration: none; box-shadow: 0 4px 16px rgba(0, 0, 0, .25); }
+  .lien-evitement:focus { top: 12px; }
+  /* Titre d'une fenêtre qui reçoit le focus à l'ouverture : pas de cadre (ce n'est pas un contrôle). */
+  .shop-full-window h2[tabindex="-1"]:focus { outline: none; }
+
   /* ---- Focus clavier visible partout ---- */
   .shop-body :is(button, a, input, select, textarea, summary, [role="button"], [tabindex]):focus-visible {
     outline: 3px solid var(--shop-gold, #c8a24a);
@@ -16822,6 +16842,25 @@ function afficherErreurPaiement(message) {
   .checkout-recap-avoir strong { color: #2e7d32; }
   button.account-pay-button { font: inherit; font-size: 12px; font-weight: bold; cursor: pointer; color: var(--shop-white, #fff); background: var(--shop-blue, #000761); border-color: var(--shop-blue, #000761); }
   button.account-pay-button:disabled { opacity: .7; cursor: wait; }
+  /* N-04 (T-23, 17/12/2026) : « Mon compte » sur téléphone. Les 4 onglets tiennent dans la largeur
+     (sans icônes, marges réduites ; l'onglet « Historique » sortait de l'écran), et chaque commande
+     passe sur deux rangées : référence + montant/statut, puis les boutons avec leur texte
+     (« Payer ma commande » n'était plus qu'une icône et chevauchait le statut). */
+  @media (max-width: 520px) {
+    .account-panel-body { padding-left: 6px; padding-right: 6px; }
+    .socle-onglets ~ .account-tab-panel.is-active { padding: 12px 10px; }
+    .account-tabs.socle-onglets { padding: 6px 2px 0; }
+    .account-tabs.socle-onglets .socle-onglet { gap: 0; padding: 0 8px; font-size: 13px; }
+    .account-tabs.socle-onglets .socle-onglet i { display: none; }
+    .account-order-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
+    .account-order-amount { justify-items: end; text-align: right; }
+    .account-order-end { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+    .account-order-end .order-document-link span { display: inline; }
+    .account-order-end .account-order-chevron { margin-left: auto; }
+  }
+  @media (max-width: 380px) {
+    .account-tabs.socle-onglets .socle-onglet { padding: 0 6px; font-size: 12px; }
+  }
   .cart-page-minimum { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #fdf3dc; color: #6b4e00; font-size: .85em; line-height: 1.35; }
   .cart-page-minimum i { margin-top: 2px; }
   .cart-page-attente-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -16927,6 +16966,100 @@ function afficherErreurPaiement(message) {
         if (!rafVerrou) rafVerrou = window.requestAnimationFrame(recalculerVerrou);
       }).observe(document.body, { attributes: true, attributeFilter: ["class", "hidden"], attributeOldValue: true, subtree: true });
     }
+
+    // ---- N-07 (T-12.02/.05/.06/.07, 17/12/2026) : fenêtres plein écran au clavier ----
+    // À l'ouverture d'une fenêtre (fiche, panier, commande, compte, uniforme),
+    // le focus va sur son titre ; Tab et Maj+Tab restent DANS la fenêtre du
+    // dessus (avant, la tabulation repartait dans le catalogue caché derrière) ;
+    // Échap fait la même chose que sa flèche de retour ; à la fermeture, le
+    // focus revient là où il était (la carte produit, le bouton « Mon panier »…).
+    // Les petites fenêtres qui gèrent déjà le clavier (message, carte des
+    // groupes, choix du profil, menu d'unité, détail des puces) passent avant.
+    var pileFenetres = [];
+    function fenetreDuDessus() {
+      pileFenetres = pileFenetres.filter(function (f) { return f.classList.contains("is-open") && document.body.contains(f); });
+      return pileFenetres[pileFenetres.length - 1] || null;
+    }
+    function autreFenetreModale() {
+      var a = document.getElementById("custom-alert");
+      if (a && a.getClientRects().length && getComputedStyle(a).display !== "none" && getComputedStyle(a).visibility !== "hidden") return true;
+      return !!document.querySelector(".pv-carte-modale:not([hidden]), #profil-fenetre, #pv-menu-unite, .puces-detail");
+    }
+    function ciblesFocus(conteneur) {
+      return Array.prototype.filter.call(conteneur.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])'), function (x) {
+        // Un élément d'un bloc <details> replié n'est pas atteignable (seul son titre l'est) :
+        // le compter faussait le « dernier » élément et la tabulation sortait de la fenêtre.
+        var d = x.closest("details");
+        if (d && !d.open && !(x.tagName === "SUMMARY" && x.parentElement === d)) return false;
+        return !x.disabled && x.getClientRects().length && getComputedStyle(x).visibility !== "hidden" && !x.closest("[hidden]");
+      });
+    }
+    function titreFenetre(fen) {
+      var t = fen.querySelector('[role="dialog"] h2, h2, [role="dialog"]');
+      if (t && !t.hasAttribute("tabindex")) t.setAttribute("tabindex", "-1");
+      return t;
+    }
+    function focusSansDefiler(el) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+    if (window.MutationObserver) {
+      new MutationObserver(function (mutations) {
+        mutations.forEach(function (m) {
+          var fen = m.target;
+          if (!fen.classList || !fen.classList.contains("shop-full-window")) return;
+          var etaitOuverte = /(^|\s)is-open(\s|$)/.test(m.oldValue || ""), ouverte = fen.classList.contains("is-open");
+          if (ouverte && !etaitOuverte) {
+            pileFenetres = pileFenetres.filter(function (f) { return f !== fen; }); pileFenetres.push(fen);
+            var actif = document.activeElement;
+            fen.__retourFocus = actif && actif !== document.body && !fen.contains(actif) ? actif : fen.__retourFocus || null;
+            window.setTimeout(function () {
+              if (fenetreDuDessus() !== fen || fen.contains(document.activeElement) || autreFenetreModale()) return;
+              var t = titreFenetre(fen); if (t) focusSansDefiler(t);
+            }, 80);
+          } else if (!ouverte && etaitOuverte) {
+            pileFenetres = pileFenetres.filter(function (f) { return f !== fen; });
+            var retour = fen.__retourFocus; fen.__retourFocus = null;
+            window.setTimeout(function () {
+              var dessus = fenetreDuDessus();
+              if (document.activeElement && document.activeElement !== document.body && !fen.contains(document.activeElement)) return; // déjà placé ailleurs
+              if (retour && document.body.contains(retour) && retour.getClientRects().length && (!dessus || dessus.contains(retour))) focusSansDefiler(retour);
+              else if (dessus) { var t = titreFenetre(dessus); if (t) focusSansDefiler(t); }
+            }, 80);
+          }
+        });
+      }).observe(document.body, { attributes: true, attributeFilter: ["class"], attributeOldValue: true, subtree: true });
+    }
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Tab" || e.defaultPrevented) return;
+      var fen = fenetreDuDessus();
+      if (!fen || autreFenetreModale()) return;
+      var c = ciblesFocus(fen);
+      if (!c.length) return;
+      var actif = document.activeElement, i = c.indexOf(actif);
+      if (!fen.contains(actif)) { e.preventDefault(); focusSansDefiler(e.shiftKey ? c[c.length - 1] : c[0]); }
+      else if (!e.shiftKey && i === c.length - 1) { e.preventDefault(); focusSansDefiler(c[0]); }
+      else if (e.shiftKey && i <= 0) { e.preventDefault(); focusSansDefiler(c[c.length - 1]); }
+    });
+    var echapPourAutre = false;
+    window.addEventListener("keydown", function (e) { if (e.key === "Escape") echapPourAutre = autreFenetreModale(); }, true);
+    window.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || echapPourAutre || e.defaultPrevented) return;
+      var cible = e.target;
+      if (cible && cible.type === "search" && cible.value) return; // Échap vide d'abord le champ de recherche
+      var fen = fenetreDuDessus();
+      var retour = fen && fen.querySelector(".shop-full-window-header .shop-back-arrow, .shop-back-arrow");
+      if (retour) { e.preventDefault(); retour.click(); }
+    });
+
+    // Lien d'évitement « Aller aux produits » (T-12.02) : en tête de page,
+    // visible au premier Tab ; évite la carte des groupes et ses 16 points.
+    var lienProduits = document.getElementById("lien-aller-produits");
+    if (lienProduits) lienProduits.addEventListener("click", function (e) {
+      e.preventDefault();
+      var carte = document.querySelector("#articles-container .product-card");
+      if (carte) { focusSansDefiler(carte); carte.scrollIntoView({ block: "center" }); return; }
+      var zone = document.getElementById("articles-container");
+      if (zone) { zone.setAttribute("tabindex", "-1"); focusSansDefiler(zone); zone.scrollIntoView(); }
+    });
+
 
     // ---- Tri du catalogue ---------------------------------------------------
     var CLE_TRI = "boutiqueGdbTriCatalogue_v1";
