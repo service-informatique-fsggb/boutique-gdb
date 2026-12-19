@@ -12444,6 +12444,9 @@
   .seller-orders-separateur::after { content: ""; order: 3; flex: 1; height: 1px; background: var(--seller-border); }
   .seller-orders-separateur small { order: 2; font-weight: 600; letter-spacing: 0; text-transform: none; font-variant-numeric: lining-nums; opacity: 0.8; }
 
+  /* B (19/12/2026) : suite de la liste des commandes, par paquets de 120. */
+  .seller-orders-suite { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 16px 0 6px; color: var(--seller-muted); font-size: 13px; font-variant-numeric: lining-nums; }
+
   /* Onglet Filtres : dezoome pour avoir une vision d'ensemble (listes plus
      denses, colonnes plus etroites, titres moins imposants). */
   .seller-taxonomie-grid { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; padding: 12px; }
@@ -26900,6 +26903,8 @@
     return (Math.round(Number(n || 0) * 100) / 100).toFixed(2).replace(".", ",");
   }
 
+  var COMMANDES_PAR_PAQUET_ = 120;
+
   function rendreCommandesDepuisEtat() {
     var container = document.getElementById('orders-list');
     if (!container) return;
@@ -26919,7 +26924,15 @@
     // reste juste. Tri par destination : une seule tranche sans separateur.
     var triParDate = (document.getElementById("orders-sort") || {}).value === "date";
     var tranches = [];
-    var affichees = commandesAffichees.slice(0, 120);
+    // B (recette du 19/12/2026) : la liste s'arretait a 120 sans le dire ;
+    // « Toutes » et « Archivees » montraient alors les memes 120 commandes et
+    // les plus anciennes etaient introuvables. On affiche par paquets de 120,
+    // avec un bouton pour la suite ; tout changement de filtre, de tri ou de
+    // recherche repart du premier paquet.
+    var cleListe = [(document.getElementById("orders-filter") || {}).value, (document.getElementById("orders-sort") || {}).value, (document.getElementById("orders-search") || {}).value].join("|");
+    if (sellerState.commandesListeCle !== cleListe) { sellerState.commandesListeCle = cleListe; sellerState.commandesListeLimite = COMMANDES_PAR_PAQUET_; }
+    var limiteListe = sellerState.commandesListeLimite || COMMANDES_PAR_PAQUET_;
+    var affichees = commandesAffichees.slice(0, limiteListe);
     if (triParDate) {
       var parCle = {};
       affichees.forEach(function (commande) {
@@ -26940,6 +26953,24 @@
       }
       rendreGroupesCommandes_(container, tranche.commandes);
     });
+
+    var restantes = commandesAffichees.length - affichees.length;
+    if (restantes > 0) {
+      var suite = document.createElement("div");
+      suite.className = "seller-orders-suite";
+      var paquet = Math.min(COMMANDES_PAR_PAQUET_, restantes);
+      suite.innerHTML = '<span>' + affichees.length + ' commandes affichées sur ' + commandesAffichees.length + '</span>' +
+        '<button type="button" class="seller-secondary-button" id="orders-afficher-suite"><i class="fa-solid fa-angles-down"></i> Afficher ' + (paquet === restantes ? 'les ' + restantes + ' dernières' : 'les ' + paquet + ' suivantes') + '</button>';
+      suite.querySelector("button").onclick = function () {
+        sellerState.commandesListeLimite = limiteListe + COMMANDES_PAR_PAQUET_;
+        // La liste defile dans son propre cadre : on garde la position, la
+        // suite apparait sous les commandes deja lues.
+        var defilement = container.scrollTop, defilementPage = window.scrollY;
+        rendreCommandesDepuisEtat();
+        container.scrollTop = defilement; window.scrollTo(0, defilementPage);
+      };
+      container.appendChild(suite);
+    }
 
     // La carte (3 appels serveur) n'est chargee que si l'onglet Commandes est
     // affiche ; sinon a son ouverture (changerOngletVendeur).
