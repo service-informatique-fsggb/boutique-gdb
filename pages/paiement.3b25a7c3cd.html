@@ -3865,6 +3865,8 @@
     line-height: 1.45;
   }
   .product-option-avis[hidden] { display: none; }
+  /* M (19/12/2026) : lever le filtre Groupe / Unité sur la fiche ouverte. */
+  .product-option-tout { padding: 0; border: 0; background: none; color: var(--shop-blue, #000761); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
   .product-thumbnail {
     flex: 0 0 64px;
@@ -4333,7 +4335,8 @@
   .account-identity strong {
     color: var(--shop-blue);
     font-size: 16px;
-    word-break: break-all;
+    word-break: normal;
+    overflow-wrap: anywhere;
   }
 
   .account-toggle {
@@ -4855,6 +4858,30 @@
     width: auto;
     min-width: 220px;
     margin-left: auto;
+  }
+
+  /* U (recette 19/12/2026) : sur un écran peu haut, « ← Livraison » et
+     « Continuer » de l'étape Coordonnées étaient à moitié coupés en bas.
+     La barre des boutons reste collée en bas de la fenêtre pendant le
+     défilement (la carte et son corps ne coupent plus le défilement). */
+  .shop-full-window-card.checkout-window-card { overflow: visible; }
+  .checkout-window-card .checkout-window-body { overflow: visible; }
+  .checkout-step-actions {
+    position: sticky;
+    /* collée au BAS de l'écran (sous la marge intérieure de la fenêtre) */
+    bottom: calc(-1 * clamp(16px, 4vw, 48px));
+    z-index: 3;
+    margin-left: calc(-1 * clamp(18px, 3vw, 32px));
+    margin-right: calc(-1 * clamp(18px, 3vw, 32px));
+    padding: 10px clamp(18px, 3vw, 32px) max(10px, env(safe-area-inset-bottom));
+    background: var(--shop-white, #fff);
+    box-shadow: 0 -8px 16px -12px rgba(0, 7, 97, .35);
+  }
+  /* Téléphone : les deux boutons côte à côte, la barre collée reste basse. */
+  @media (max-width: 640px) {
+    .checkout-window-card .checkout-step-actions { bottom: 0; flex-direction: row; align-items: stretch; gap: 8px; }
+    .checkout-window-card .checkout-step-actions .checkout-secondary-button { width: auto; flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
+    .checkout-window-card .checkout-step-actions .checkout-pay-button { width: auto; flex: 1 1 auto; }
   }
 
   .checkout-secondary-button {

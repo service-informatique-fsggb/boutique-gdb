@@ -9107,8 +9107,18 @@
 
   .seller-tour-actions-droite {
     display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 8px;
+    margin-left: auto;
   }
+
+  /* E (recette 19/12/2026) : sur une fenêtre étroite, les 5 boutons dépassaient
+     (barre de défilement horizontale, « Suivant » coupé). Ils passent à la
+     ligne et la carte ne défile plus jamais en largeur. */
+  .seller-tour-card { overflow-x: hidden; overflow-wrap: anywhere; }
+  .seller-tour-actions { flex-wrap: wrap; row-gap: 8px; }
+  .seller-tour-actions button { white-space: nowrap; }
 
   @media (max-width: 640px) {
     .seller-tour-card {
@@ -12827,7 +12837,19 @@
   /* L'activité prend TOUTE la largeur de la page ; sur téléphone, seulement l'essentiel */
   #seller-tab-accueil .accueil-rangee > .accueil-activite { grid-column: 1 / -1; min-width: 0; }
   @media (max-width: 720px) {
-    #seller-tab-accueil .accueil-rangee > .accueil-top5, #seller-tab-accueil .accueil-rangee > .accueil-synthese, #seller-tab-accueil .accueil-rangee > .accueil-activite { display: none; }
+    /* G (recette 19/12/2026) : Top 5, Synthèse et Activité ne sont plus masqués
+       ni serrés côte à côte : chacun prend toute la largeur, l'un sous l'autre. */
+    #seller-tab-accueil .accueil-rangee > .accueil-top5:not([hidden]),
+    #seller-tab-accueil .accueil-rangee > .accueil-synthese:not([hidden]),
+    #seller-tab-accueil .accueil-rangee > .accueil-activite:not([hidden]) { display: flex; flex-direction: column; grid-column: 1 / -1 !important; }
+    #seller-tab-accueil .accueil-rangee > .accueil-activite:not([hidden]) { display: block; }
+    #seller-tab-accueil .accueil-top5 { order: 4; }
+    #seller-tab-accueil .accueil-synthese { order: 5; }
+    #seller-tab-accueil .accueil-activite { order: 6; }
+    #seller-tab-accueil .accueil-analyse { order: 7; }
+    #seller-tab-accueil .seller-announcement-form { order: 8; }
+    #seller-tab-accueil .accueil-top5 h2, #seller-tab-accueil .accueil-synthese h2 { font-size: 16px; }
+    #seller-tab-accueil .accueil-top5 .seller-insight-chart { height: 240px; min-height: 240px !important; }
     .accueil-hero-metrics .seller-metric { flex-basis: 46%; }
   }
 
@@ -14857,6 +14879,8 @@
       { cle: "dernieres", test: function (t) { return /(derniere|dernieres|recente|recentes|nouvelle|nouvelles) commandes?/.test(t) || /commandes? (recente|recentes|du jour|d aujourd hui)/.test(t); } },
       { cle: "article", test: function (t) { return /^(combien (reste t il|y a t il|ai je|il reste|en reste t il)|stock (de|du|des|d )|prix (de|du|des|d )|quel est le (prix|stock)|combien (coute|coutent))/.test(t) && motsRecherche(t).length > 0; } },
       { cle: "ruptures", test: function (t) { return /(rupture|epuis|plus de stock|manque)/.test(t) && !/(alerte|seuil|bas|faible|critique|insuffisant|apres (la )?commande|colis|client)/.test(t) && /(article|produit|variante|stock|quels|quelles)/.test(t); } },
+      // F (recette 19/12/2026) : « où voir les commandes à encaisser ? » tombait sur « recettes » (onglet Comptes).
+      { cle: "aEncaisser", test: function (t) { return /(a encaisser|non payees?|impayees?|pas (encore )?payees?|reste a payer|doivent (encore )?payer|paiements? (non recus?|en attente|attendus?))/.test(t); } },
       { cle: "aFaire", test: function (t) { return /commandes?.{0,25}(a traiter|a faire|non traitees?|a preparer|en attente de traitement)/.test(t) || /(que|quoi) (dois|doit|faut).{0,20}(preparer|expedier|traiter)/.test(t); } },
       { cle: "alertes", test: function (t) { return /(alerte|stock (bas|faible|critique|insuffisant)|en rupture|epuis|rupture de stock|plus de stock|manque de stock)/.test(t) && /(stock|article|produit|variante)/.test(t) && !/(apres (la )?commande|colis|client)/.test(t); } },
       { cle: "recettes", test: function (t) { return /(chiffre d affaires|argent (encaisse|gagne|rentre|recu)|encaisse|recettes?|\bca\b|benefice|resultat|depenses?|frais|combien .{0,20}(gagne|rapporte))/.test(t); } },
@@ -14940,6 +14964,28 @@
         texte: "**" + pluriel(aFaire.length, "commande à traiter", "commandes à traiter") + "** :\n\n" + lignes.join("\n") + (reste > 0 ? "\n- … et " + pluriel(reste, "autre", "autres") : "") +
           "\n\nOnglet **Commandes** pour les traiter (bordereau, statut, contact client).",
         suite: ["Quels articles sont en alerte de stock ?", "Résume l'activité des commandes"] };
+    }
+
+    function repAEncaisser(db) {
+      var tout = db.commandes || [];
+      var aEncaisser = tout.filter(function (c) {
+        if (typeof window.commandeAEncaisser_ === "function") return window.commandeAEncaisser_(c);
+        var tr = String(c.Traitement || "");
+        return !estTest(c) && tr !== "Annulee" && tr !== "Expiree" && (c.Paiement === "En attente de paiement" || c.Paiement === "En attente de virement");
+      });
+      var etapes = [pluriel(tout.length, "commande chargée", "commandes chargées") + " dans la console",
+        "Filtre « À encaisser » : paiement par carte ou virement pas encore reçu, hors tests et annulées → " + aEncaisser.length];
+      var guide = "\n\nOnglet **Commandes**, liste « Filtrer les commandes », choix **« À encaisser »** : le bandeau en haut donne le total dû. Ces commandes peuvent être préparées et expédiées avant paiement.";
+      if (!aEncaisser.length) return { etapes: etapes, texte: "**Rien à encaisser** : aucune commande n'attend son paiement." + guide + "\n\n_Les anciennes commandes « Paiement non suivi » (d'avant HelloAsso) ne sont pas comptées._", suite: ["Quelles commandes sont à traiter ?", "Résume l'activité des commandes"] };
+      var total = aEncaisser.reduce(function (s, c) { return s + (Number(String(c.Total || 0).replace(",", ".")) || 0); }, 0);
+      var lignes = aEncaisser.slice(0, 10).map(function (c) {
+        var qui = [c.Prenom, c.Nom].filter(Boolean).join(" ") || "client inconnu";
+        return "- **" + (c.Reference || "?") + "** : " + qui + " · " + prix(c.Total) + " · " + dateCourte(c.Date) + " · " + (c.Paiement === "En attente de virement" ? "virement" : "carte");
+      });
+      var reste = aEncaisser.length - 10;
+      return { etapes: etapes,
+        texte: "**" + pluriel(aEncaisser.length, "commande à encaisser", "commandes à encaisser") + "** · " + prix(total) + " :\n\n" + lignes.join("\n") + (reste > 0 ? "\n- … et " + pluriel(reste, "autre", "autres") : "") + guide,
+        suite: ["Quelles commandes sont à traiter ?", "Résume l'activité des commandes"] };
     }
 
     function repBilan(db) {
@@ -15122,6 +15168,7 @@
     // Guides instantanes (sans IA) associes aux reponses locales : montres seulement quand la question demande OU / COMMENT (voir DEMANDE_OU).
     var G_COMMANDES = { titre: "Voir les commandes à traiter", etapes: [{ texte: "Ouvrez l'onglet Commandes.", cible: { texte: "Commandes", genre: "onglet" } }, { texte: "Dans « Filtrer les commandes », choisissez « À faire » : ce sont celles à préparer.", cible: { texte: "Filtrer les commandes", genre: "liste" } }] };
     var GUIDES = {
+      aEncaisser: { titre: "Voir les commandes à encaisser", etapes: [G_COMMANDES.etapes[0], { texte: "Dans « Filtrer les commandes », choisissez « À encaisser » : le bandeau donne le total dû.", cible: { texte: "Filtrer les commandes", genre: "liste" } }] },
       aFaire: G_COMMANDES, dernieres: { titre: "Voir les dernières commandes", etapes: [G_COMMANDES.etapes[0], { texte: "Triez la liste avec « Trier les commandes » si besoin.", cible: { texte: "Trier les commandes", genre: "liste" } }] },
       reference: { titre: "Retrouver une commande", etapes: [G_COMMANDES.etapes[0], { texte: "Passez le filtre sur « Toutes » pour voir aussi les commandes déjà traitées.", cible: { texte: "Filtrer les commandes", genre: "liste" } }] },
       client: { titre: "Retrouver un client", etapes: [G_COMMANDES.etapes[0], { texte: "Cliquez sur « Fiches client » : coordonnées, commandes et avis de chaque client.", cible: { texte: "Fiches client", genre: "bouton" } }] },
@@ -15221,6 +15268,7 @@
             case "dernieres": return attacher(repDernieres(db), "dernieres", t);
             case "ruptures": return attacher(repRuptures(db), "ruptures", t);
             case "article": { var ra = repArticle(db, t); if (ra) return ra; continue; }
+            case "aEncaisser": return attacher(repAEncaisser(db), "aEncaisser", t);
             case "aFaire": return attacher(repAFaire(db), "aFaire", t);
             case "alertes": return attacher(repAlertes(db), "alertes", t);
             case "recettes": return attacher(repRecettes(db), "recettes", t);
@@ -30127,7 +30175,7 @@
         topProductsContainer.appendChild(canvas);
         // Telephone : graphique en demi-largeur (a cote de la synthese
         // financiere) : libelles raccourcis, polices reduites.
-        var demiLargeur = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
+        var demiLargeur = false; // G (19/12/2026) : le Top 5 prend toute la largeur sur téléphone, noms entiers
         var ctx = canvas.getContext('2d');
         sellerState.activeCharts.topProducts = new Chart(ctx, {
           type: 'bar',
@@ -30208,7 +30256,7 @@
       }
       var canvas = document.createElement('canvas');
       financeContainer.innerHTML = '';
-      var financeDemi = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
+      var financeDemi = false; // G (19/12/2026) : pleine largeur sur téléphone
       if (financeDemi) {
         // Demi-largeur : zone de hauteur fixe pour le graphique, le resume
         // chiffre reste lisible en dessous au lieu de deborder.
@@ -32637,6 +32685,11 @@ function exporterFinancesUI_(format) {
   .pv-carte-liste-nom { color: var(--pv-encre); font-size: 15px; }
   .pv-carte-liste small { grid-column: 2; margin-top: -4px; padding-bottom: 4px; color: var(--pv-gris); font-size: 12px; }
   .pv-carte-modale-carte .pv-carte-zone-grande { max-height: 52vh; }
+  /* J (recette 19/12/2026) : la carte (68vh) débordait de sa zone (52vh) et
+     recouvrait « Chercher un groupe » et le haut de la liste : impossible d'y
+     cliquer. Elle tient désormais dans sa zone. */
+  .pv-carte-modale-carte .pv-carte-zone-grande { position: relative; overflow: hidden; box-sizing: border-box; }
+  .pv-carte-modale-carte .pv-carte-zone-grande .pv-carte-svg { display: block; max-height: calc(52vh - 8px); max-width: 100%; width: auto; height: auto; }
 
   /* Boutiques partenaires, tout en bas du catalogue. */
   .pv-partenaires-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; margin: 34px 0 10px; padding: 24px 28px; border: 1px solid rgba(200, 162, 74, .5); border-radius: 16px; background: linear-gradient(135deg, #fbf6e9 0%, #fff 70%); }

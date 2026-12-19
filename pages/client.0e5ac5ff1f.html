@@ -4486,6 +4486,8 @@
     line-height: 1.45;
   }
   .product-option-avis[hidden] { display: none; }
+  /* M (19/12/2026) : lever le filtre Groupe / Unité sur la fiche ouverte. */
+  .product-option-tout { padding: 0; border: 0; background: none; color: var(--shop-blue, #000761); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
   .product-thumbnail {
     flex: 0 0 64px;
@@ -4954,7 +4956,8 @@
   .account-identity strong {
     color: var(--shop-blue);
     font-size: 16px;
-    word-break: break-all;
+    word-break: normal;
+    overflow-wrap: anywhere;
   }
 
   .account-toggle {
@@ -5476,6 +5479,30 @@
     width: auto;
     min-width: 220px;
     margin-left: auto;
+  }
+
+  /* U (recette 19/12/2026) : sur un écran peu haut, « ← Livraison » et
+     « Continuer » de l'étape Coordonnées étaient à moitié coupés en bas.
+     La barre des boutons reste collée en bas de la fenêtre pendant le
+     défilement (la carte et son corps ne coupent plus le défilement). */
+  .shop-full-window-card.checkout-window-card { overflow: visible; }
+  .checkout-window-card .checkout-window-body { overflow: visible; }
+  .checkout-step-actions {
+    position: sticky;
+    /* collée au BAS de l'écran (sous la marge intérieure de la fenêtre) */
+    bottom: calc(-1 * clamp(16px, 4vw, 48px));
+    z-index: 3;
+    margin-left: calc(-1 * clamp(18px, 3vw, 32px));
+    margin-right: calc(-1 * clamp(18px, 3vw, 32px));
+    padding: 10px clamp(18px, 3vw, 32px) max(10px, env(safe-area-inset-bottom));
+    background: var(--shop-white, #fff);
+    box-shadow: 0 -8px 16px -12px rgba(0, 7, 97, .35);
+  }
+  /* Téléphone : les deux boutons côte à côte, la barre collée reste basse. */
+  @media (max-width: 640px) {
+    .checkout-window-card .checkout-step-actions { bottom: 0; flex-direction: row; align-items: stretch; gap: 8px; }
+    .checkout-window-card .checkout-step-actions .checkout-secondary-button { width: auto; flex: 0 0 auto; padding-left: 12px; padding-right: 12px; }
+    .checkout-window-card .checkout-step-actions .checkout-pay-button { width: auto; flex: 1 1 auto; }
   }
 
   .checkout-secondary-button {
@@ -7666,9 +7693,9 @@
       <div class="filter-group filter-price-group">
         <label id="price-group-label">Intervalle de prix</label>
         <div class="price-inputs-row">
-          <input type="text" id="price-min-input" placeholder="Min" inputmode="decimal" autocomplete="off" aria-label="Prix minimum, en euros" oninput="majPrixFiltres('min-input'); filtrerArticles()">
+          <input type="text" id="price-min-input" placeholder="Min" inputmode="decimal" autocomplete="off" aria-label="Prix minimum, en euros" oninput="majPrixFiltres('min-input'); filtrerArticles()" onchange="formaterPrixSaisi_(this)">
           <span class="price-inputs-sep">—</span>
-          <input type="text" id="price-max-input" placeholder="Max" inputmode="decimal" autocomplete="off" aria-label="Prix maximum, en euros" oninput="majPrixFiltres('max-input'); filtrerArticles()">
+          <input type="text" id="price-max-input" placeholder="Max" inputmode="decimal" autocomplete="off" aria-label="Prix maximum, en euros" oninput="majPrixFiltres('max-input'); filtrerArticles()" onchange="formaterPrixSaisi_(this)">
           <span class="price-inputs-unit">€</span>
         </div>
         <span class="price-inputs-hint" id="price-range-summary"></span>
@@ -7742,7 +7769,7 @@
         <div class="product-field" role="group" aria-labelledby="product-quantity-label"><span id="product-quantity-label">Quantité</span>
           <div class="quantity-stepper">
             <button type="button" onclick="changerQuantiteProduit(-1)" aria-label="Retirer une unité"><i class="fa-solid fa-minus"></i></button>
-            <input id="product-quantity" type="number" min="1" step="1" inputmode="numeric" value="1" aria-labelledby="product-quantity-label" oninput="majQuantiteProduit_()">
+            <input id="product-quantity" type="number" min="1" step="1" inputmode="numeric" value="1" aria-labelledby="product-quantity-label" oninput="majQuantiteProduit_()" onchange="finirSaisieQuantiteProduit_()" onblur="finirSaisieQuantiteProduit_()">
             <button type="button" onclick="changerQuantiteProduit(1)" aria-label="Ajouter une unité"><i class="fa-solid fa-plus"></i></button>
           </div>
           <small id="product-quantity-note" class="product-quantity-note" aria-live="polite"></small>
@@ -8793,6 +8820,15 @@
     majPrixFiltres();
   }
 
+  // L (recette 19/12/2026) : à la sortie du champ, « 5 » devient « 5,00 »
+  // (pas pendant la saisie, pour ne pas gêner la frappe).
+  function formaterPrixSaisi_(champ) {
+    if (!champ || champ.value.trim() === "") return;
+    var v = lirePrixSaisi_(champ.value);
+    if (!isNaN(v)) champ.value = formatPrix(v);
+  }
+  window.formaterPrixSaisi_ = formaterPrixSaisi_;
+
   function majPrixFiltres(source) {
     var minRange = document.getElementById("price-min-range");
     var maxRange = document.getElementById("price-max-range");
@@ -8890,6 +8926,8 @@
     if (state.categorie) {
       var categorieSelect = document.getElementById("categorie-select");
       if (categorieSelect) categorieSelect.value = state.categorie;
+      // H : le fil d'Ariane suit le rayon restauré.
+      rayonCourantAriane = (categorieSelect && categorieSelect.value !== "toutes") ? categorieSelect.value : "";
     }
     (state.lieux || []).forEach(function (valeur) { cocherCaseFiltre("lieu-checkboxes", valeur, true); });
     (state.unites || []).forEach(function (valeur) { cocherCaseFiltre("unite-checkboxes", valeur, true); });
@@ -8971,6 +9009,11 @@
     initialiserFiltresArticles(articles);
     rendreOngletsRayons(extraireCategories(articles));
     mettreAJourTitreRayon();
+    // H (recette 19/12/2026) : le fil d'Ariane et l'adresse restaient sur le
+    // rayon quitté (« Accueil › Insignes », #rayon/Insignes) alors que le
+    // catalogue repassait sur tous les produits.
+    rayonCourantAriane = "";
+    majFilArianeVue([]);
     filtrerArticles();
   }
   window.reinitialiserFiltres = reinitialiserFiltres;
@@ -9330,10 +9373,14 @@
     // inexistant -> catalogue vide ("Aucun article ne correspond a votre
     // selection"), corrige seulement par un rechargement complet de la page.
     // On garde ici la CASSE REELLE de la categorie (10/12/2026, signale par JB).
-    var rayon = String(articleCourant.Categorie || "").split(/[|,\n;]/)[0].trim();
+    // Q (recette 19/12/2026) : un produit rangé dans deux rayons affichait
+    // « Progression | Livres » ; on montre UN rayon : celui du catalogue en
+    // cours s'il en fait partie, sinon le premier.
+    var rayonsProduit = String(articleCourant.Categorie || "").split(/[|,\n;]/).map(function (r) { return r.trim(); }).filter(Boolean);
+    var rayon = rayonsProduit.indexOf(rayonCourantAriane) !== -1 ? rayonCourantAriane : (rayonsProduit[0] || "");
     if (rayon) {
       niveaux.push({
-        libelle: articleCourant.Categorie,
+        libelle: rayon,
         action: "selectionnerRayonDepuisAriane('" + escapeJs(rayon) + "')"
       });
     }
@@ -9349,10 +9396,11 @@
 
   // Le rayon du produit devient le contexte : en fermant la fiche, on reste
   // dans ce rayon plutot que de retomber sur tout le catalogue.
-  function adopterRayonDuProduit_(article) {
-    var rayon = splitStructuredValues(article && article.Categorie)[0];
-    if (rayon) rayonCourantAriane = article.Categorie;
-  }
+  // Q (recette 19/12/2026) : ne change plus le contexte. Le rayon du fil
+  // d'Ariane suit TOUJOURS le catalogue affiché : en fermant la fiche, on
+  // retrouve le catalogue tel qu'on l'a laissé, avec le bon fil et la bonne
+  // adresse (avant : « Accueil › Progression | Livres » sur « Tous les rayons »).
+  function adopterRayonDuProduit_(article) { /* volontairement sans effet */ }
 
   // Revient au catalogue filtre sur un rayon depuis le fil d'Ariane.
   function selectionnerRayonDepuisAriane(rayon) {
@@ -9390,6 +9438,7 @@
     ouvrirVueClient("fiche-produit");
     adopterRayonDuProduit_(article);
     articleCourant = article;
+    ficheToutesOptions_ = false;
     try { afficherRenduProduit_(article); } catch (e) { /* sans photos de rendu */ }
 
     initFiltreFicheGroupeUnite_(article);
@@ -9687,6 +9736,8 @@
 
   // Filtre à passer à getOptionsFichePourArticle : le filtre Groupe/Unité
   // local de la fiche quand il s'applique, sinon null (= cases du catalogue).
+  var ficheToutesOptions_ = false;
+
   function ficheFiltresOverride_() {
     if (!ficheStructureGroupeUnite) return null;
     return { categorie: "toutes", lieux: ficheFiltreGroupe ? [ficheFiltreGroupe] : [], unites: ficheFiltreUnite ? [ficheFiltreUnite] : [] };
@@ -9834,13 +9885,28 @@
     var parLimite = limiteCommande > 0 && max === limiteCommande && optionCourante && stockAchetable_(optionCourante) > limiteCommande;
     if (note) note.textContent = q >= max && max > 0 && optionCourante && stockAchetable_(optionCourante) > 0
       ? (parLimite ? "Limité à " + max + " par article et par commande" : "Maximum disponible : " + max) : "";
+    // O / P (recette 19/12/2026) : pas de « Total » pour une variante épuisée
+    // (la quantité y est « souhaitée », max 999 : on affichait 3 996 €), et un
+    // champ vidé n'autorise plus « Ajouter au panier ».
+    var achetable = !!optionCourante && stockAchetable_(optionCourante) > 0;
+    var vide = String(input.value).trim() === "";
     var total = document.getElementById("product-total");
     if (total) {
-      total.hidden = !(q > 1 && optionCourante);
-      if (!total.hidden) total.textContent = "Total : " + formatPrix(Number(optionCourante.Prix || 0) * q) + " €";
+      total.hidden = !(q > 1 && achetable && !vide);
+      total.textContent = total.hidden ? "" : "Total : " + formatPrix(Number(optionCourante.Prix || 0) * q) + " €";
     }
+    var ajouter = document.getElementById("product-add-button");
+    if (ajouter && achetable) ajouter.disabled = vide;
   }
   window.majQuantiteProduit_ = majQuantiteProduit_;
+
+  // Sortie du champ : un champ laissé vide revient à 1, et tout est recalculé.
+  function finirSaisieQuantiteProduit_() {
+    var input = document.getElementById("product-quantity");
+    if (input && !input.disabled && String(input.value).trim() === "") input.value = "1";
+    majQuantiteProduit_();
+  }
+  window.finirSaisieQuantiteProduit_ = finirSaisieQuantiteProduit_;
 
   function rendreGalerieProduit() {
     var gallery = document.getElementById("product-thumbnails");
@@ -9884,7 +9950,10 @@
         var button = document.createElement("button");
         button.type = "button";
         button.className = "product-thumbnail" + (String(option.ID) === String(optionCourante.ID) ? " is-active" : "") + (imageDisponible[image] ? "" : " is-rupture");
-        if (!imageDisponible[image]) button.title = "Rupture de stock";
+        // N (recette 19/12/2026) : chaque vignette EST une variante (sa photo) ;
+        // la cliquer choisit cette variante. On le dit, au survol et aux lecteurs d'écran.
+        button.title = "Choisir la variante : " + getOptionDescription(option) + (imageDisponible[image] ? "" : " (rupture de stock)");
+        button.setAttribute("aria-label", button.title);
         button.innerHTML = '<img loading="lazy" decoding="async" class="img-progressive" src="' + escapeHtml(changerTailleImageDrive(image, 30)) + '" data-full="' + escapeHtml(changerTailleImageDrive(image, 120)) + '" alt="' + escapeHtml(getOptionDescription(option)) + '" onerror="this.classList.add(\'is-broken\')">';
         button.addEventListener("click", function () {
           optionCourante = option;
@@ -10155,14 +10224,14 @@
           '<article class="cart-page-line">' +
           '<img loading="lazy" decoding="async" src="' + escapeHtml(article.Image || "") + '" alt="' + escapeHtml(article.Nom || "") + '">' +
           '<div class="cart-page-line-info"><strong>' + escapeHtml(article.Nom) + '</strong><span>' + escapeHtml(article.Description || "") + '</span><small>' + formatPrix(article.Prix) + ' € / unité</small></div>' +
-          '<label class="cart-page-quantity">Quantité<input type="number" min="1" max="' + escapeHtml(plafondQuantitePanier_(article)) + '" value="' + escapeHtml(article.Quantite) + '" onchange="modifierPrix(' + index + ', this.value, this)"></label>' +
+          '<label class="cart-page-quantity">Quantité<input type="number" min="1" step="1" inputmode="numeric" aria-label="Quantité : ' + escapeHtml([article.Nom, article.Description].filter(Boolean).join(" – ")) + '" max="' + escapeHtml(plafondQuantitePanier_(article)) + '" value="' + escapeHtml(article.Quantite) + '" onchange="modifierPrix(' + index + ', this.value, this)"></label>' +
           '<strong class="cart-page-line-total" data-ligne-total="' + index + '">' + formatPrix(article.Prix * article.Quantite) + ' €</strong>' +
           '<button class="cart-page-remove" type="button" onclick="supprimerArticle(' + index + ')" aria-label="Retirer ' + escapeHtml(article.Nom) + '"><i class="fa-solid fa-trash"></i></button>' +
           '</article>'
         );
       });
       html.push('</div>');
-      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">Retrait sur place : sans frais. Livraison standard et Point Mondial Relay : frais indiqués à l\'étape suivante.</small>' + avisMontantMinimum_(total) + '</div>' + boutonFinaliserPanier_() + '</footer>');
+      html.push('<footer class="cart-page-summary"><div><span>Total de la commande</span><strong>' + formatPrix(total) + ' €</strong><small class="cart-page-livraison">' + texteFraisPanier_() + '</small>' + avisMontantMinimum_(total) + '</div>' + boutonFinaliserPanier_() + '</footer>');
     }
     html.push('  </div></div>');
     cartPage.innerHTML = html.join("");
@@ -10688,7 +10757,9 @@
     infosHtml.push(
       '<div class="account-identity">',
       '  <span>Connecté en tant que</span>',
-      '  <strong>' + escapeHtml(account.email || getVerifiedEmail()) + '</strong>',
+      // V (recette 19/12/2026) : l'adresse se coupait en plein mot sur téléphone
+      // (« fsggb.f / r ») ; elle ne se coupe plus qu'après « @ » ou un point.
+      '  <strong>' + escapeHtml(account.email || getVerifiedEmail()).replace(/([@.])/g, "$1<wbr>") + '</strong>',
       '</div>',
       // Rattachement (groupe / unite / lieu) : rempli en differe par
       // chargerRattachementCompte(), l'annuaire etant lu cote serveur.
@@ -11208,12 +11279,14 @@
     var filters = filtresOverride || getCurrentShopFilters();
     var filtresActifs = filters.lieux.length > 0 || filters.unites.length > 0;
     var enStockD = function (option) { return stockAchetable_(option) > 0; };
-    if (filtresActifs) {
+    var total = options.length, filtre = false;
+    // M (recette 19/12/2026) : « Voir toutes les options » lève le filtre pour la fiche ouverte.
+    if (filtresActifs && !(ficheToutesOptions_ && article === articleCourant && !filtresOverride)) {
       var correspondent = options.filter(function (option) { return optionMatchesCurrentFilters(article, option, filters); });
-      if (correspondent.length) options = correspondent;
+      if (correspondent.length) { filtre = correspondent.length < options.length; options = correspondent; }
     }
     var parDefaut = (filtresActifs && varianteDeLaSelection_(article, options, filters)) || options.find(enStockD) || options[0] || null;
-    return { options: options, groupes: null, idsCorrespondent: null, parDefaut: parDefaut };
+    return { options: options, groupes: null, idsCorrespondent: null, parDefaut: parDefaut, total: total, filtre: filtre };
   }
 
   function majAvisSelectionFiche_() {
@@ -11236,7 +11309,26 @@
       else if (selectionToutEnRupture) texte = "Rupture de stock pour votre sélection." + (autresEnStock ? " D'autres variantes, hors de votre sélection, sont disponibles dans la liste." : "");
     }
     avis.textContent = texte;
+    // M (recette 19/12/2026) : les options étaient réduites aux filtres Groupe /
+    // Unité (souvent posés d'office d'après le profil) sans le dire : « 2
+    // options » pour une carte qui annonce 76 variantes.
+    if (fiche && fiche.filtre && !ficheFiltresOverride_()) {
+      var f = getCurrentShopFilters();
+      var quoi = [].concat(f.lieux || [], f.unites || []).map(libelleFiltreFiche_).filter(Boolean).join(" · ");
+      avis.appendChild(document.createTextNode((texte ? " " : "") + fiche.options.length + " option" + (fiche.options.length > 1 ? "s" : "") + " sur " + fiche.total + ", selon vos filtres" + (quoi ? " (" + quoi + ")" : "") + ". "));
+      var tout = document.createElement("button");
+      tout.type = "button"; tout.className = "product-option-tout"; tout.textContent = "Voir toutes les options";
+      tout.addEventListener("click", function () { ficheToutesOptions_ = true; rafraichirSelectionFiche_(); majFilArianeProduit(); });
+      avis.appendChild(tout);
+      texte = texte || "filtre";
+    }
     avis.hidden = !texte;
+  }
+
+  function libelleFiltreFiche_(valeur) {
+    var c = document.querySelector('#lieu-checkboxes input[value="' + String(valeur).replace(/"/g, '\\"') + '"], #unite-checkboxes input[value="' + String(valeur).replace(/"/g, '\\"') + '"]');
+    var lab = c && c.closest("label");
+    return lab ? (lab.querySelector(".filter-checkbox-libelle") || lab).textContent.trim() : String(valeur);
   }
 
   function getFirstAvailableOption(article) {
@@ -12422,6 +12514,16 @@ function fraisLivraisonStandard() {
   return Number(livraisons.standardFrais || 0);
 }
 
+// T (recette 19/12/2026) : le panier promettait « frais indiqués à l'étape
+// suivante » alors que l'étape Livraison affiche « Frais à confirmer » tant que
+// le vendeur n'a pas fixé de tarif standard. Même vocabulaire aux deux endroits.
+function texteFraisPanier_() {
+  var standard = typeof fraisLivraisonStandard === "function" ? fraisLivraisonStandard() : 0;
+  return "Retrait sur place : sans frais. " + (standard > 0
+    ? "Livraison standard : " + formatPrix(standard) + " €. Point Mondial Relay : frais calculés à l'étape suivante."
+    : "Point Mondial Relay : frais calculés à l'étape suivante. Livraison standard : frais à confirmer par la boutique.");
+}
+
 function mettreAJourAffichagePrixLivraisonStandard() {
   var span = document.getElementById("standard-price-label");
   if (!span) return;
@@ -13417,6 +13519,11 @@ function afficherErreurPaiement(message) {
   .pv-carte-liste-nom { color: var(--pv-encre); font-size: 15px; }
   .pv-carte-liste small { grid-column: 2; margin-top: -4px; padding-bottom: 4px; color: var(--pv-gris); font-size: 12px; }
   .pv-carte-modale-carte .pv-carte-zone-grande { max-height: 52vh; }
+  /* J (recette 19/12/2026) : la carte (68vh) débordait de sa zone (52vh) et
+     recouvrait « Chercher un groupe » et le haut de la liste : impossible d'y
+     cliquer. Elle tient désormais dans sa zone. */
+  .pv-carte-modale-carte .pv-carte-zone-grande { position: relative; overflow: hidden; box-sizing: border-box; }
+  .pv-carte-modale-carte .pv-carte-zone-grande .pv-carte-svg { display: block; max-height: calc(52vh - 8px); max-width: 100%; width: auto; height: auto; }
 
   /* Boutiques partenaires, tout en bas du catalogue. */
   .pv-partenaires-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 32px; margin: 34px 0 10px; padding: 24px 28px; border: 1px solid rgba(200, 162, 74, .5); border-radius: 16px; background: linear-gradient(135deg, #fbf6e9 0%, #fff 70%); }
@@ -15823,12 +15930,13 @@ function afficherErreurPaiement(message) {
     var precedent = index > 0 ? liste[index - 1].__pvRang : -1;
     if (rang === precedent) return null;
     var deux = f.lieux.length && f.unites.length;
-    var quoi = deux ? "groupe ou unité" : (f.lieux.length ? "groupe" : "unité");
+    // K (recette 19/12/2026) : « quel que soit le unité » -> article élidé.
+    var quoi = deux ? "le groupe ou l'unité" : (f.lieux.length ? "le groupe" : "l'unité");
     var h = document.createElement("h3");
     h.className = "pv-intertitre";
     if (rang === 0) return null;   // la sélection est déjà rappelée sur la ligne de la barre du catalogue
     h.innerHTML = rang === 0 ? pvTitreSelection_(f)
-      : rang === 1 ? 'Valables pour tous <small>quel que soit le ' + quoi + '</small>'
+      : rang === 1 ? 'Valables pour tous <small>quel que soit ' + quoi + '</small>'
       : rang === 2 ? 'Pour votre unité <small>' + (deux ? 'd\'autres groupes' : 'correspondance partielle') + '</small>'
       : rang === 3 ? 'Pour votre groupe <small>d\'autres unités</small>'
       : rang === 9 ? 'Rupture de stock <small>bientôt disponibles</small>'
@@ -16611,6 +16719,9 @@ function afficherErreurPaiement(message) {
   /* Une puce par famille de filtres : légère (fond blanc, trait fin), pas de pilule dorée pleine. */
   .puce-filtre { display: inline-flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 4px 0 11px; border: 1px solid var(--shop-line, #d9dbea); border-radius: 999px; background: #fff; color: var(--shop-blue, #000761); font-size: 13px; line-height: 1; }
   .puce-texte { padding-right: 4px; }
+  /* I (19/12/2026) : Groupe et Unité deviennent des puces retirables, comme le prix. */
+  .puces-filtres > .resume-seg.puce-filtre { gap: 4px; margin-left: 8px; padding: 0 4px 0 11px; border: 1px solid var(--shop-line, #d9dbea); font-size: 13px; }
+  .resume-seg.puce-filtre .puce-detail-lien { margin-left: 2px; }
   .puce-detail-lien { padding: 0 6px; border: 0; background: none; color: #4a4e75; font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .puce-detail-lien:hover { color: var(--shop-blue, #000761); }
   .puce-retirer { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: 2px; border: 0; border-radius: 50%; background: none; color: #6a6e92; font-size: 11px; cursor: pointer; }
@@ -17197,28 +17308,38 @@ function afficherErreurPaiement(message) {
       var n = liste.length, total = (articles || []).length;
       var actifs = puces();
       var compte = document.getElementById("catalogue-compte");
-      if (compte) compte.textContent = n + " produit" + (n > 1 ? "s" : "") + (actifs.length && n !== total ? " sur " + total : "");
+      // I (recette 19/12/2026) : avec un filtre Groupe ou Unité, tout le catalogue
+      // reste affiché (sélection d'abord, puis « Valables pour tous »…) : le
+      // compteur restait à 32 et l'effet du filtre ne se voyait pas.
+      var propres = actifs.some(function (p) { return p.gu; }) ? liste.filter(function (a) { return a && a.__pvRang === 0; }).length : -1;
+      if (compte) compte.textContent = propres >= 0 && liste.some(function (a) { return a && a.__pvRang !== undefined; })
+        ? propres + " produit" + (propres > 1 ? "s" : "") + " pour votre sélection · " + (n === total ? total + " au total" : n + " affiché" + (n > 1 ? "s" : "") + " sur " + total)
+        : n + " produit" + (n > 1 ? "s" : "") + (actifs.length && n !== total ? " sur " + total : "");
       var sel = document.getElementById("tri-catalogue");
       if (sel && sel.value !== window.__triCatalogue) sel.value = window.__triCatalogue;
       var hote = document.getElementById("puces-filtres");
       if (!hote) return;
       fermerDetail();
       hote.innerHTML = "";
-      // Groupes et unités : du TEXTE sur la ligne (on les retire dans le menu latéral). Seuls le prix,
-      // le rayon et la recherche se retirent d'ici, par une croix. Plus de « Tout effacer ».
+      // I (recette 19/12/2026) : chaque filtre se retire d'ici par une croix,
+      // y compris Groupe et Unité (avant : texte seul, à retirer dans le menu latéral).
       actifs.forEach(function (p) {
         var s = document.createElement("span");
         if (p.gu) {
-          s.className = "resume-seg";
+          s.className = "resume-seg puce-filtre";
           var icone = document.createElement("i"); icone.className = "fa-solid " + (/^Groupe/.test(p.texte) ? "fa-location-dot" : "fa-people-group"); icone.setAttribute("aria-hidden", "true");
           s.appendChild(icone);
-          s.appendChild(document.createTextNode(" " + p.texte));
+          var tg = document.createElement("span"); tg.className = "puce-texte"; tg.textContent = " " + p.texte; s.appendChild(tg);
           if (p.detail) {
             var lien = document.createElement("button"); lien.type = "button"; lien.className = "puce-detail-lien"; lien.textContent = "détail";
             lien.setAttribute("aria-haspopup", "dialog");
             lien.addEventListener("click", function () { ouvrirDetail(p, s); });
             s.appendChild(lien);
           }
+          var xg = document.createElement("button"); xg.type = "button"; xg.className = "puce-retirer";
+          xg.setAttribute("aria-label", "Retirer le filtre : " + p.texte); xg.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+          xg.addEventListener("click", function () { p.retirer(); filtrerArticles(); });
+          s.appendChild(xg);
         } else {
           s.className = "puce-filtre";
           var t = document.createElement("span"); t.className = "puce-texte"; t.textContent = p.texte; s.appendChild(t);
