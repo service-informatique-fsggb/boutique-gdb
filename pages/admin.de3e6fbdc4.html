@@ -7910,9 +7910,9 @@ body.seller-ia-panneau-ouvert:not(:has(#seller-tour-backdrop.is-open)) .seller-t
       { cle: "scanner", t: /scann|code barre|code-barre|douchette|qr/, titre: "Scanner un article",
         texte: "Le bouton **Scanner un article** (en haut) ouvre la fiche d'un article à partir de son code-barres ou de son étiquette QR.",
         etapes: [["Cliquez sur « Scanner un article ».", "Scanner un article", "bouton"]] },
-      { cle: "nouvellesCommandes", t: /(nouvelle|nouvelles|recu|recues|arrive|arrivees?).{0,20}commande|actualis.{0,15}commande|verifier.{0,20}commande/, titre: "Vérifier les nouvelles commandes",
-        texte: "Pour voir les commandes qui viennent d'arriver : **Commandes → Vérifier les nouvelles commandes**.",
-        etapes: [["Ouvrez l'onglet Commandes.", "Commandes", "onglet"], ["Cliquez sur « Vérifier les nouvelles commandes ».", "Vérifier les nouvelles commandes", "bouton"]] },
+      { cle: "nouvellesCommandes", t: /(nouvelle|nouvelles|recu|recues|arrive|arrivees?).{0,20}commande|actualis.{0,15}commande|verifier.{0,20}commande/, titre: "Voir les nouvelles commandes",
+        texte: "Pour voir les commandes qui viennent d'arriver : **onglet Commandes**, puis l'icône **Actualiser** (flèches en rond) de la barre du haut.",
+        etapes: [["Ouvrez l'onglet Commandes.", "Commandes", "onglet"], ["Cliquez sur l'icône « Actualiser » de la barre du haut.", "Actualiser", "bouton"]] },
       { cle: "prixStock", t: /(chang\w*|modifi\w*|mettre a jour|mets a jour|corrig\w*|augment\w*|baiss\w*)( le| la| les| l)? ?.{0,25}(prix|stock|quantite)|(prix|stock|quantite).{0,25}(chang\w*|modifi\w*|mettre a jour|corrig\w*)/, titre: "Modifier un prix ou un stock", sansArticle: true,
         texte: "Prix et quantités se modifient dans la **fiche de l'article** (onglet Variantes et stock) : un champ « Prix en euros » et un champ « Quantité en stock » par variante. Dites-moi le nom de l'article et je l'ouvre pour vous.",
         etapes: [["Ouvrez l'onglet Articles et stocks.", "Articles et stocks", "onglet"], ["Cherchez l'article par son nom.", "Rechercher un article", "champ"], ["Cliquez sur « Modifier » à côté de l'article voulu.", "Modifier", "bouton"], ["Changez « Prix en euros » ou « Quantité en stock » de la bonne variante.", "Prix en euros", "champ"]] }

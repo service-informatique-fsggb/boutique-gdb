@@ -13273,6 +13273,16 @@
   .seller-stock-alert-variantes .seller-stock-alert.is-compacte .seller-stock-alert-count b { font-size: 15px; }
   @media (max-width: 640px) { .seller-stock-alert-variantes { padding-left: 12px; } }
 </style>
+<style>
+  /* R-02 (19/12/2026) : commandes non payées bien visibles, sans rien bloquer. */
+  .seller-payment-badge.is-unpaid { color: #8a3b00; background: #ffe7c2; border: 1px solid #f0b46a; font-weight: 700; }
+  .seller-order-group-state.is-unpaid { color: #8a3b00; background: #ffe7c2; }
+  .seller-orders-encaisser { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-field, 8px); background: #fff6e8; border: 1px solid #f0c98a; color: #6b4300; font-size: 14px; }
+  .seller-orders-encaisser[hidden] { display: none; }
+  .seller-orders-encaisser > i { color: #c07a00; }
+  .seller-orders-encaisser > span { flex: 1 1 260px; }
+  .seller-orders-encaisser strong { color: #5a3600; margin-right: 4px; }
+</style>
 
   <script>
   // TELEPHONE : zones tactiles decalees. La page tourne dans des iframes
@@ -13983,7 +13993,6 @@
           <div class="seller-panel-header">
             <h2>Commandes et bordereaux</h2>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" onclick="chargerEspaceVendeur()"><i class="fa-solid fa-arrows-rotate"></i> Vérifier les nouvelles commandes</button>
               <button type="button" onclick="ouvrirAvisDepuisCommandes_()" title="Avis clients et delais de livraison"><i class="fa-solid fa-star"></i> Avis</button>
             </div>
           </div>
@@ -14001,11 +14010,14 @@
             <button type="button" class="seller-secondary-button" onclick="ouvrirListeClientsVendeur()" title="Fiches client : coordonnées, commandes, avis"><i class="fa-solid fa-address-book"></i> Clients</button>
             <select id="orders-filter" aria-label="Filtrer les commandes" onchange="rendreCommandesDepuisEtat()">
               <option value="todo">À faire</option>
+              <option value="encaisser">À encaisser</option>
               <option value="all">Toutes</option>
               <option value="done">Archivées</option>
             </select>
           </div>
           <p class="seller-orders-help"><i class="fa-solid fa-list-check"></i> Cliquez sur une commande pour déplier son contenu ; le bouton Bordereau ouvre le document complet. Survolez une commande pour voir sa ville sur la carte, et inversement.</p>
+          <!-- R-02 (19/12/2026) : ce qui reste à encaisser, sans rien bloquer (une commande peut partir avant paiement). -->
+          <div id="orders-encaisser-resume" class="seller-orders-encaisser" hidden></div>
           <div class="seller-orders-layout">
             <div id="orders-list" class="seller-list seller-list-wide"></div>
             <aside class="seller-orders-map-panel">
@@ -15166,9 +15178,9 @@
       { cle: "scanner", t: /scann|code barre|code-barre|douchette|qr/, titre: "Scanner un article",
         texte: "Le bouton **Scanner un article** (en haut) ouvre la fiche d'un article à partir de son code-barres ou de son étiquette QR.",
         etapes: [["Cliquez sur « Scanner un article ».", "Scanner un article", "bouton"]] },
-      { cle: "nouvellesCommandes", t: /(nouvelle|nouvelles|recu|recues|arrive|arrivees?).{0,20}commande|actualis.{0,15}commande|verifier.{0,20}commande/, titre: "Vérifier les nouvelles commandes",
-        texte: "Pour voir les commandes qui viennent d'arriver : **Commandes → Vérifier les nouvelles commandes**.",
-        etapes: [["Ouvrez l'onglet Commandes.", "Commandes", "onglet"], ["Cliquez sur « Vérifier les nouvelles commandes ».", "Vérifier les nouvelles commandes", "bouton"]] },
+      { cle: "nouvellesCommandes", t: /(nouvelle|nouvelles|recu|recues|arrive|arrivees?).{0,20}commande|actualis.{0,15}commande|verifier.{0,20}commande/, titre: "Voir les nouvelles commandes",
+        texte: "Pour voir les commandes qui viennent d'arriver : **onglet Commandes**, puis l'icône **Actualiser** (flèches en rond) de la barre du haut.",
+        etapes: [["Ouvrez l'onglet Commandes.", "Commandes", "onglet"], ["Cliquez sur l'icône « Actualiser » de la barre du haut.", "Actualiser", "bouton"]] },
       { cle: "prixStock", t: /(chang\w*|modifi\w*|mettre a jour|mets a jour|corrig\w*|augment\w*|baiss\w*)( le| la| les| l)? ?.{0,25}(prix|stock|quantite)|(prix|stock|quantite).{0,25}(chang\w*|modifi\w*|mettre a jour|corrig\w*)/, titre: "Modifier un prix ou un stock", sansArticle: true,
         texte: "Prix et quantités se modifient dans la **fiche de l'article** (onglet Variantes et stock) : un champ « Prix en euros » et un champ « Quantité en stock » par variante. Dites-moi le nom de l'article et je l'ouvre pour vous.",
         etapes: [["Ouvrez l'onglet Articles et stocks.", "Articles et stocks", "onglet"], ["Cherchez l'article par son nom.", "Rechercher un article", "champ"], ["Cliquez sur « Modifier » à côté de l'article voulu.", "Modifier", "bouton"], ["Changez « Prix en euros » ou « Quantité en stock » de la bonne variante.", "Prix en euros", "champ"]] }
@@ -20555,7 +20567,7 @@
 
   function filtrerCommandesDepuisIA_(p) {
     changerOngletVendeur("commandes");
-    fixerChampIA_("orders-filter", p.filtre, ["todo", "all", "done"]);
+    fixerChampIA_("orders-filter", p.filtre, ["todo", "encaisser", "all", "done"]);
     fixerChampIA_("orders-sort", p.tri, ["destination", "date", "client"]);
     rendreCommandesDepuisEtat();
   }
@@ -26796,7 +26808,9 @@
     var paiement = commande.Paiement || "";
     if (paiement === "Paiement reçu") return { classe: "is-paid", texte: "Payée", icone: "fa-circle-check" };
     if (paiement === PAIEMENT_STATUT_EXPIRE_JS) return { classe: "is-expired", texte: "Paiement expiré", icone: "fa-ban" };
-    if (paiement === "En attente de paiement") return { classe: "is-pending", texte: "En attente de paiement", icone: "fa-hourglass-half" };
+    // R-02 (19/12/2026) : « Non payée » bien visible (la commande peut être
+    // préparée et expédiée avant paiement : règle de la Fédération).
+    if (paiement === "En attente de paiement") return { classe: "is-pending is-unpaid", texte: "Non payée · carte", icone: "fa-hourglass-half" };
     // Anciennes commandes (avant ce correctif) : la colonne contenait le libelle de livraison, pas un statut de paiement.
     return { classe: "is-legacy", texte: "Paiement non suivi", icone: "fa-circle-question" };
   }
@@ -26854,15 +26868,48 @@
     return "livree";
   }
 
+  // R-02 (19/12/2026) : commande à encaisser = pas encore payée (carte en
+  // attente, virement attendu ou « Payer plus tard »), hors commandes de test,
+  // annulées ou expirées. Elle reste aussi dans « À faire » : rien n'est bloqué.
+  function commandeAEncaisser_(commande) {
+    if (!commande || estCommandeTestJs(commande)) return false;
+    var traitement = String(commande.Traitement || "");
+    if (traitement === "Annulee" || traitement === PAIEMENT_STATUT_EXPIRE_JS) return false;
+    return commande.Paiement === "En attente de paiement" || commande.Paiement === "En attente de virement";
+  }
+  window.commandeAEncaisser_ = commandeAEncaisser_;
+
+  function rendreResumeEncaissement_() {
+    var hote = document.getElementById("orders-encaisser-resume");
+    if (!hote) return;
+    var dues = (sellerState.commandes || []).filter(commandeAEncaisser_);
+    if (!dues.length) { hote.hidden = true; hote.innerHTML = ""; return; }
+    var total = dues.reduce(function (s, c) { return s + (montantCommandeVendeur_(c) || 0); }, 0);
+    var filtre = (document.getElementById("orders-filter") || {}).value;
+    hote.hidden = false;
+    hote.innerHTML = '<i class="fa-solid fa-coins" aria-hidden="true"></i><span><strong>' + dues.length + ' commande' + (dues.length > 1 ? 's' : '') + ' à encaisser · ' + formatPrixVendeur_(total) + ' €</strong>' +
+      (filtre === "encaisser" ? ' Elles restent aussi dans « À faire » : vous pouvez les préparer et les expédier avant paiement.' : '') + '</span>' +
+      (filtre === "encaisser" ? '<button type="button" class="seller-lien-bouton" data-voir="todo">Revenir à « À faire »</button>' : '<button type="button" class="seller-lien-bouton" data-voir="encaisser">Voir la liste</button>');
+    hote.querySelector("[data-voir]").addEventListener("click", function () {
+      var sel = document.getElementById("orders-filter");
+      if (sel) { sel.value = this.getAttribute("data-voir"); rendreCommandesDepuisEtat(); }
+    });
+  }
+
+  function formatPrixVendeur_(n) {
+    return (Math.round(Number(n || 0) * 100) / 100).toFixed(2).replace(".", ",");
+  }
+
   function rendreCommandesDepuisEtat() {
     var container = document.getElementById('orders-list');
     if (!container) return;
     container.innerHTML = "";
+    rendreResumeEncaissement_();
 
     var commandesAffichees = filtrerEtTrierCommandes(sellerState.commandes);
 
     if (!commandesAffichees.length) {
-      container.innerHTML = '<div class="seller-list-item" style="text-align:center; color:var(--seller-muted); padding: 24px;"><i class="fa-solid fa-inbox" style="font-size:32px; margin-bottom:10px; display:block;"></i>' + ({ todo: "Aucune commande à traiter.", done: "Aucune commande traitée." }[(document.getElementById("orders-filter") || {}).value || "todo"] || "Aucune commande.") + '</div>';
+      container.innerHTML = '<div class="seller-list-item" style="text-align:center; color:var(--seller-muted); padding: 24px;"><i class="fa-solid fa-inbox" style="font-size:32px; margin-bottom:10px; display:block;"></i>' + ({ todo: "Aucune commande à traiter.", done: "Aucune commande traitée.", encaisser: "Rien à encaisser : toutes les commandes sont payées." }[(document.getElementById("orders-filter") || {}).value || "todo"] || "Aucune commande.") + '</div>';
       return;
     }
 
@@ -26935,6 +26982,7 @@
       var totalDest = cmds.reduce(function(s, c) { return s + (montantCommandeVendeur_(c) || 0); }, 0);
       var totalConnu = cmds.some(function (c) { return montantCommandeVendeur_(c) !== null; });
       var todoCount = cmds.filter(function(c) { return !commandeEstTraitee(c); }).length;
+      var nonPayees = cmds.filter(commandeAEncaisser_).length;
 
       var groupEl = document.createElement("section");
       groupEl.className = "seller-order-group" + (allDone ? " is-done" : "") + " etat-" + etatGroupeCommandes_(cmds);
@@ -26954,6 +27002,7 @@
         (todoCount > 0
           ? '<span class="seller-order-group-state is-todo">' + todoCount + ' à faire</span>'
           : '<span class="seller-order-group-state is-done"><i class="fa-solid fa-check"></i> Traité</span>'),
+        nonPayees ? '<span class="seller-order-group-state is-unpaid" title="Commande(s) pas encore payée(s) : elles peuvent être préparées et expédiées, pensez à encaisser."><i class="fa-solid fa-coins"></i> ' + nonPayees + ' non payée' + (nonPayees > 1 ? 's' : '') + '</span>' : '',
         '<span class="seller-order-group-sum">' + (totalConnu ? totalDest.toFixed(2).replace(".", ",") + ' €' : '—') + '</span>',
         '<i class="fa-solid fa-chevron-down seller-order-group-chevron"></i>'
       ].join("");
@@ -27331,6 +27380,7 @@
     var filtreCarteActif = document.getElementById("orders-filter") ? document.getElementById("orders-filter").value : "all";
     var commandesFiltrees = sellerState.commandesCarte.filter(function (commande) {
       var estTraitee = commandeEstTraitee(commande);
+      if (filtreCarteActif === "encaisser") return commandeAEncaisser_(commande);
       if (filtreCarteActif === "todo") return !estTraitee;
       if (filtreCarteActif === "done") return estTraitee;
       return true; // "all"
@@ -27475,6 +27525,7 @@
     return commandes.filter(function (commande) {
       if (requete) return commandeCorrespondARecherche_(commande, requete);
       var isDone = commandeEstTraitee(commande);
+      if (filter === "encaisser") return commandeAEncaisser_(commande);
       if (filter === "todo") return !isDone;
       if (filter === "done") return isDone;
       return true;
@@ -33937,8 +33988,9 @@ function exporterFinancesUI_(format) {
     hote.innerHTML = '<div class="seller-panel-header"><h2><i class="fa-solid fa-building-columns"></i> Virements attendus <span class="pv-compteur">' + attente.length + '</span></h2></div>' +
       '<ul class="pv-virements">' + attente.map(function (c) {
         return '<li><button type="button" class="pv-lien" data-pv-ouvrir="' + pvVEsc(c.Reference) + '">' + pvVEsc(c.Reference) + '</button>' +
-          '<span>' + pvVEsc(String(c.Prenom || "") + " " + String(c.Nom || "")) + '</span><span class="pv-date">' + pvVEsc(String(c.Date || "").split(" ")[0]) + '</span>' +
-          '<strong>' + pvVEsc(String(c.Total || "").replace(".", ",")) + ' €</strong>' +
+          '<span>' + pvVEsc(String(c.Prenom || "") + " " + String(c.Nom || "")) + '</span><span class="pv-date">' + pvVEsc(String(c.Date || "").split(" ")[0].replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1")) + '</span>' +
+          // R-02 : montant à deux décimales (« 45,60 € » et non « 45,6 € »).
+          '<strong>' + (isFinite(Number(String(c.Total).replace(",", "."))) && String(c.Total).trim() !== "" ? pvVEsc(Number(String(c.Total).replace(",", ".")).toFixed(2).replace(".", ",")) : pvVEsc(String(c.Total || ""))) + ' €</strong>' +
           '<button type="button" class="seller-confirm-button" data-pv-recu="' + pvVEsc(c.Reference) + '"><i class="fa-solid fa-check"></i> Marquer le virement comme reçu</button></li>';
       }).join("") + '</ul>';
     hote.querySelectorAll("[data-pv-recu]").forEach(function (b) { b.addEventListener("click", function () { pvVVirementRecu(b.getAttribute("data-pv-recu")); }); });
@@ -35017,7 +35069,8 @@ function exporterFinancesUI_(format) {
 
     var badgeOrigine = infosBadgePaiement;
     infosBadgePaiement = function (commande) {
-      if (commande && commande.Paiement === "En attente de virement") return { classe: "is-pending", texte: "Virement attendu", icone: "fa-building-columns" };
+      // R-02 : « Non payée » bien visible (virement ou « Payer plus tard »).
+      if (commande && commande.Paiement === "En attente de virement") return { classe: "is-pending is-unpaid", texte: "Non payée · virement", icone: "fa-building-columns" };
       return badgeOrigine.apply(this, arguments);
     };
     window.infosBadgePaiement = infosBadgePaiement;
