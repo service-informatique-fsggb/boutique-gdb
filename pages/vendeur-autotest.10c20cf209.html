@@ -13853,7 +13853,7 @@
 
         <div class="accueil-rangee" style="display: grid; gap: 20px; margin-bottom: 20px;">
           <div class="seller-panel accueil-repartition" style="padding: 15px; display: flex; flex-direction: column;">
-            <h2 style="color: var(--seller-blue); margin-bottom: 15px;"><i class="fa-solid fa-chart-pie"></i> Répartition des Ventes</h2>
+            <h2 style="color: var(--seller-blue); margin-bottom: 15px;"><i class="fa-solid fa-chart-pie"></i> Répartition des ventes <small class="seller-field-hint" style="font-family: inherit; font-size: 13px;">12 derniers mois, en €, hors tests et annulées</small></h2>
             <div style="position: relative; height: 260px; width: 100%; margin: auto;">
               <canvas id="chart-categories"></canvas>
             </div>
@@ -30090,18 +30090,34 @@
     if (alertesContainer) rendreListeAlertesStock_(alertesContainer, dashboard.alertesStock || []);
 
     // 2. Ventes par catégorie (Doughnut Chart)
+    // C (recette 19/12/2026) : le graphique additionnait toutes les lignes,
+    // commandes de test et annulées comprises, depuis toujours. Désormais :
+    // les 12 derniers mois (comme « Activité »), sans tests ni annulées.
+    var etatCommande = {};
+    (dashboard.commandes || sellerState.commandes || []).forEach(function (c) { etatCommande[c.Reference] = c; });
+    var debutRepartition = new Date(); debutRepartition.setDate(1); debutRepartition.setMonth(debutRepartition.getMonth() - 11); debutRepartition.setHours(0, 0, 0, 0);
+    var lignesRepartition = (dashboard.lignesCommande || []).filter(function (ligne) {
+      var ref = String(ligne.Reference || "");
+      if (/^TEST-/i.test(ref)) return false;
+      var c = etatCommande[ref];
+      if (c && (c.Traitement === "Annulee" || c.Traitement === PAIEMENT_STATUT_EXPIRE_JS || c.Paiement === PAIEMENT_STATUT_EXPIRE_JS)) return false;
+      var d = new Date(String(ligne.Date || (c && c.Date) || "").replace(" ", "T"));
+      return !isNaN(d.getTime()) && d >= debutRepartition;
+    });
     var categoryRevenue = {};
-    (dashboard.lignesCommande || []).forEach(function(ligne) {
+    lignesRepartition.forEach(function(ligne) {
       var art = (dashboard.articles || []).find(function(a) { return String(a.id) === String(ligne.ArticleID); });
-      var cat = art ? art.categorie : "Autre";
+      var cat = art ? (String(art.categorie || "").split(/[|,;]/)[0].trim() || "Sans rayon") : "Articles retirés du catalogue";
       var revenue = Number(String(ligne.TotalLigne || 0).replace(",", "."));
       categoryRevenue[cat] = (categoryRevenue[cat] || 0) + revenue;
     });
 
     var catLabels = Object.keys(categoryRevenue);
     var catData = Object.values(categoryRevenue);
+    // Montants arrondis au centime (les sommes de décimaux donnaient 117,2000001).
+    catData = catData.map(function (v) { return Math.round(v * 100) / 100; });
     if (catLabels.length === 0) {
-      catLabels = ["Aucune vente"];
+      catLabels = ["Aucune vente sur 12 mois"];
       catData = [0];
     } else if (catLabels.length > SELLER_CHART_PALETTE_.length) {
       // Au-dela du nombre de teintes prevues et validees (voir plus bas) : on
@@ -30149,7 +30165,13 @@
                   weight: '600'
                 },
                 usePointStyle: true,
-                pointStyle: 'circle'
+                pointStyle: 'circle',
+                // C : le montant en euros à côté de chaque rayon (avant : rien, ou des nombres sans unité).
+                generateLabels: function (chart) {
+                  var base = Chart.overrides.doughnut.plugins.legend.labels.generateLabels(chart);
+                  var donnees = chart.data.datasets[0].data;
+                  return base.map(function (l, i) { if (donnees[i]) l.text = l.text + " · " + formatPrix(donnees[i]) + " €"; return l; });
+                }
               }
             },
             tooltip: {
