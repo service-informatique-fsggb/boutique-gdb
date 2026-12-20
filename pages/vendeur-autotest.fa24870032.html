@@ -27706,8 +27706,25 @@
     // réapparaissait. Le serveur refuse aussi tout changement.
     var statutBrut = commande.Traitement || "A traiter";
     var commandeClose = statutBrut === "Annulee" || statutBrut === PAIEMENT_STATUT_EXPIRE_JS;
-    var statutActuel = SELLER_STATUTS_ORDRE_JS.indexOf(statutBrut) === -1 ? "A traiter" : statutBrut;
+    // A (recette 19/12/2026) : « Traitee » (anciennes commandes, bouton rapide)
+    // vaut « Livree » — termine, comme cote serveur. Avant, ce statut inconnu de
+    // la frise retombait sur « À traiter » : « Enregistrer le statut » aurait
+    // fait reculer la commande (et prevenu le client par e-mail).
+    var ancienneTraitee = statutBrut === "Traitee";
+    var statutActuel = ancienneTraitee ? "Livree" : (SELLER_STATUTS_ORDRE_JS.indexOf(statutBrut) === -1 ? "A traiter" : statutBrut);
     sellerState.commandeStatutEnEdition = { reference: reference, statutSelectionne: statutActuel, statutEnregistre: statutActuel, close: commandeClose, statutBrut: statutBrut };
+    // Case « Notifier le client » : DECOCHEE pour une ancienne commande
+    // « Traitee » (jamais d'e-mail par megarde) ; sinon le dernier choix du
+    // vendeur, cochee par defaut comme avant.
+    var caseNotifier = document.getElementById("seller-order-status-notify");
+    if (caseNotifier) {
+      if (!caseNotifier.dataset.suivi) {
+        caseNotifier.dataset.suivi = "1";
+        caseNotifier.addEventListener("change", function () { if (!caseNotifier.dataset.forcee) sellerState.notifierChoixVendeur = caseNotifier.checked; delete caseNotifier.dataset.forcee; });
+      }
+      if (ancienneTraitee) { caseNotifier.checked = false; caseNotifier.dataset.forcee = "1"; }
+      else { caseNotifier.checked = sellerState.notifierChoixVendeur !== false; delete caseNotifier.dataset.forcee; }
+    }
 
     var destinataire = [commande.Prenom, commande.Nom].filter(Boolean).join(" ") || commande.Email || "Client";
     var adresse = [commande.Adresse, [commande.CodePostal, commande.Ville].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -28259,6 +28276,14 @@
     var reference = sellerState.commandeStatutEnEdition.reference;
     var statut = sellerState.commandeStatutEnEdition.statutSelectionne;
     var notifier = document.getElementById("seller-order-status-notify").checked;
+    // A (recette 19/12/2026) : statut inchangé = rien à enregistrer. Avant, le
+    // serveur était appelé quand même et, la case étant cochée par défaut, le
+    // client pouvait recevoir un e-mail pour rien.
+    if (statut === sellerState.commandeStatutEnEdition.statutEnregistre) {
+      fermerFenetreStatutCommande();
+      afficherMessageVendeur("Statut inchangé : rien n'a été enregistré ni envoyé.", "info");
+      return;
+    }
 
     // Meme principe que enregistrerArticle : on ferme tout de suite, le
     // resultat arrive ensuite par toast, jamais par une re-navigation forcee.
