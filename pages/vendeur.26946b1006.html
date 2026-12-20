@@ -13100,6 +13100,9 @@
   .pv-analyse-tableau { overflow-x: auto; }
   .pv-analyse-tableau details summary { cursor: pointer; }
   .pv-analyse-alerte td { color: var(--theme-danger, #b3261e); font-weight: 600; }
+  /* D (19/12/2026) : explique des tableaux vides (anciennes commandes sans détail). */
+  .pv-analyse-avis { margin: 8px 0 4px; padding: 9px 12px; border-left: 3px solid var(--seller-gold, #c8a24a); border-radius: 6px; background: var(--seller-sand, #f7f3e6); color: var(--seller-blue, #000761); font-size: 13.5px; line-height: 1.45; }
+  .pv-analyse-avis i { color: var(--seller-gold, #c8a24a); margin-right: 4px; }
   /* Photos de rendu par article (parametres communs) */
   .seller-rendu { margin: 12px 0; }
   .seller-rendu-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 8px; }
@@ -13887,7 +13890,7 @@
           <div class="seller-panel accueil-analyse" style="padding: 15px;">
             <h2 style="color: var(--seller-blue); margin-bottom: 4px;"><i class="fa-solid fa-chart-column"></i> Analyse des ventes</h2>
             <p class="seller-field-hint">Pour préparer les commandes fournisseurs et repérer les groupes qui ne commandent pas (hors commandes de test et annulées).</p>
-            <label class="seller-analyse-periode">Période <select id="analyse-mois"><option value="3">3 derniers mois</option><option value="6" selected>6 derniers mois</option><option value="12">12 derniers mois</option><option value="24">24 derniers mois</option></select></label>
+            <label class="seller-analyse-periode">Période <select id="analyse-mois"><option value="3">3 derniers mois</option><option value="6">6 derniers mois</option><option value="12" selected>12 derniers mois</option><option value="24">24 derniers mois</option></select></label>
             <div id="analyse-ventes"><p class="seller-field-hint">Chargement…</p></div>
           </div>
           <div class="seller-panel seller-announcement-form">
@@ -35183,8 +35186,20 @@ function exporterFinancesUI_(format) {
       }).join("");
       var groupes = a.groupes.map(function (g) { return '<tr><td>' + pvVEsc(g.groupe) + '</td><td>' + g.commandes + '</td></tr>'; }).join("");
       var inhab = (a.inhabituelles || []).map(function (x) { return '<tr><td>' + pvVEsc(x.reference) + '</td><td>' + pvVEsc(x.groupe) + '</td><td>' + pvVEsc(x.produit) + '</td><td><b>' + x.quantite + '</b> (habituel : ' + x.habituel + ')</td></tr>'; }).join("");
-      hote.innerHTML = '<p class="seller-field-hint">' + a.nbCommandes + ' commande(s) sur la période. <button type="button" class="seller-secondary-button" id="pv-analyse-csv"><i class="fa-solid fa-file-csv"></i> Exporter (CSV)</button></p>' +
-        tableau("Ventes par produit et par mois (quantités)", ["Produit"].concat(mois, ["Total", "Chiffre"]), ventes, "Aucune vente sur la période.") +
+      // D (recette 19/12/2026) : « 31 commandes sur la période » au-dessus de
+      // tableaux vides, sans explication. Les anciennes commandes n'ont ni le
+      // détail de leurs articles ni leur groupe : on le dit.
+      var sansDetail = a.nbAvecDetail === undefined ? 0 : a.nbCommandes - a.nbAvecDetail;
+      var sansGroupe = a.nbAvecGroupe === undefined ? 0 : a.nbCommandes - a.nbAvecGroupe;
+      var explication = !a.nbCommandes ? "" : (sansDetail > 0 || sansGroupe > 0
+        ? '<p class="pv-analyse-avis"><i class="fa-solid fa-circle-info"></i> ' +
+          (sansDetail > 0 ? (sansDetail === a.nbCommandes
+            ? "Aucune de ces commandes n'a le détail de ses articles : ce sont d'anciennes commandes, enregistrées avant la boutique actuelle. Les ventes par produit et les quantités à commander restent donc vides. "
+            : sansDetail + " de ces commandes n'ont pas le détail de leurs articles (anciennes commandes, enregistrées avant la boutique actuelle) : les ventes par produit et les quantités à commander ne portent que sur les " + a.nbAvecDetail + " autres. ") : "") +
+          (sansGroupe > 0 ? (sansGroupe === a.nbCommandes ? "Aucune n'est rattachée" : sansGroupe + " ne sont pas rattachées") + " à un groupe ou une unité : elles n'apparaissent pas dans « Commandes par groupe / unité »." : "") + '</p>'
+        : "");
+      hote.innerHTML = '<p class="seller-field-hint">' + a.nbCommandes + ' commande(s) sur la période (hors tests et annulées). <button type="button" class="seller-secondary-button" id="pv-analyse-csv"><i class="fa-solid fa-file-csv"></i> Exporter (CSV)</button></p>' + explication +
+        tableau("Ventes par produit et par mois (quantités)", ["Produit"].concat(mois, ["Total", "Chiffre"]), ventes, sansDetail && !a.nbAvecDetail ? "Aucune commande de la période n'a le détail de ses articles." : "Aucune vente sur la période.") +
         tableau("À commander aux fournisseurs (pour " + a.couvertureMois + " mois de ventes)", ["Produit", "Ventes / mois", "Tendance", "Stock", "Mois de stock", "À commander"], appro, "Aucune vente sur la période.") +
         tableau("Commandes par groupe / unité", ["Groupe / unité", "Commandes"], groupes, "Aucune commande d'unité.") +
         '<h3>Groupes / unités sans commande (' + (a.groupesAbsents || []).length + ')</h3><p class="seller-field-hint">' + ((a.groupesAbsents || []).map(pvVEsc).join(" · ") || (a.groupes && a.groupes.length ? "Tous les groupes connus ont commandé." : "Aucune commande d'unité sur la période : rien à comparer.")) + '</p>' +
@@ -35192,7 +35207,7 @@ function exporterFinancesUI_(format) {
         tableau("Quantités inhabituelles (à vérifier : erreur ou mésusage ?)", ["Commande", "Groupe / unité", "Produit", "Quantité"], inhab, "Rien d'inhabituel sur la période.");
       var bouton = document.getElementById("pv-analyse-csv");
       if (bouton) bouton.addEventListener("click", pvExporterAnalyseCsv);
-    }).withFailureHandler(function (e) { hote.innerHTML = '<p class="seller-field-hint">Analyse indisponible : ' + pvVEsc((e && e.message) || "erreur") + '</p>'; }).getAnalyseVentes(Number(sel.value) || 6);
+    }).withFailureHandler(function (e) { hote.innerHTML = '<p class="seller-field-hint">Analyse indisponible : ' + pvVEsc((e && e.message) || "erreur") + '</p>'; }).getAnalyseVentes(Number(sel.value) || 12);
   }
   // Export CSV (Excel, séparateur « ; ») : ventes, approvisionnement, groupes, absents, quantités inhabituelles.
   function pvExporterAnalyseCsv() {

@@ -17155,6 +17155,17 @@ function afficherErreurPaiement(message) {
       if (e.key !== "Escape" || echapPourAutre || e.defaultPrevented) return;
       var cible = e.target;
       if (cible && cible.type === "search" && cible.value) return; // Échap vide d'abord le champ de recherche
+      // R (recette 19/12/2026) : Échap sur une liste déroulante fermait toute la
+      // fiche. Le premier Échap quitte seulement la liste (le focus revient à la
+      // fenêtre) ; le suivant ferme la fiche.
+      if (cible && cible.tagName === "SELECT") {
+        e.preventDefault();
+        var fenListe = fenetreDuDessus();
+        var titreFen = fenListe && fenListe.querySelector("h1, h2, [tabindex='-1']");
+        try { cible.blur(); } catch (err) { /* sans effet */ }
+        if (titreFen) { if (!titreFen.hasAttribute("tabindex")) titreFen.setAttribute("tabindex", "-1"); focusSansDefiler(titreFen); }
+        return;
+      }
       var fen = fenetreDuDessus();
       var retour = fen && fen.querySelector(".shop-full-window-header .shop-back-arrow, .shop-back-arrow");
       if (retour) { e.preventDefault(); retour.click(); }
